@@ -1,0 +1,82 @@
+# Builds the Android and iPhone apps, starts them on simulated devices and keeps a photo of each.
+name: Apps
+on:
+  push:
+    branches: [main]
+    paths: ['game/**', 'android/**', 'ios/**', 'tools/*.sh', 'capacitor.config.json', 'package*.json', '.github/workflows/apps.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npx cap sync android
+      - name: Build the test app and the file for the store
+        run: ./gradlew --no-daemon :app:assembleDebug :app:bundleRelease
+        working-directory: android
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+      - name: Play it on a simulated phone
+        run: bash tools/android-photo.sh
+        timeout-minutes: 35
+      - name: Look for mistakes
+        if: ${{ !cancelled() }}
+        run: ./gradlew --no-daemon :app:lintDebug
+        working-directory: android
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: android-photo
+          path: |
+            photo-*
+            emulator.log
+            android/app/build/reports
+  iphone:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx cap sync ios
+      - name: Build for simulated devices
+        run: >-
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug
+          -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGN_IDENTITY=- build
+      - name: Start it on a simulated iPhone and iPad
+        run: bash tools/ios-photo.sh
+        timeout-minutes: 35
+      - name: Build for real devices, but without a signature
+        if: ${{ !cancelled() }}
+        run: >-
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release
+          -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: iphone-photo
+          path: photo-*

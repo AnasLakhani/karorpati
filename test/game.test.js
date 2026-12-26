@@ -1,0 +1,497 @@
+// node --test test/game.test.js : the real game with its 3D town in a real browser, under the same security headers as on the web.
+// Time runs as fast as the computer can, drawing is switched off unless a picture is wanted, and the taps are random.
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { connection, playwright, serve, sleep } from './browser.js';
+import { Engine as E } from './rules.js';
+
+const ok = (c, label, more) => assert.ok(c, more === undefined ? label : `${label}: ${JSON.stringify(more).slice(0, 900)}`);
+let browser;
+
+/** Opens the game and waits until the title is there. `init` runs in the page before anything else. */
+async function open(t, w, { size = [390, 844], context, init, path = '', wait = true, touch = true } = {}) {
+  const own = !context;
+  if (own) {
+    context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: touch });
+    t.after(() => context.close());
+  }
+  await context.addInitScript(() => {
+    for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
+      const draw = WebGL2RenderingContext.prototype[n];
+      WebGL2RenderingContext.prototype[n] = function (...a) {
+        if (window.__draw) return draw.apply(this, a);
+      };
+    }
+    window.__blocked = [];
+    addEventListener('securitypolicyviolation', e => window.__blocked.push(e.violatedDirective + ' ' + e.blockedURI));
+  });
+  if (init) await context.addInitScript(init);
+  const p = await context.newPage();
+  p.errs = [];
+  p.on('pageerror', e => p.errs.push(e.message));
+  p.on('request', r => !r.url().startsWith(w.url) && !/^(data|blob):/.test(r.url()) && p.errs.push('asks a stranger: ' + r.url()));
+  await p.goto(w.url + path);
+  if (wait)
+    await p.waitForFunction(() => document.body.dataset.s === 'title' && !document.getElementById('load'), null, { timeout: 40000 });
+  return p;
+}
+const clean = async p => {
+  assert.deepEqual(p.errs, [], 'no errors in the page');
+  assert.deepEqual(await p.evaluate(() => window.__blocked), [], 'nothing against the security policy');
+};
+const told = () => localStorage.setItem('karo2.told', '1'); // the opening story has been seen
+
+/** From now on time runs as fast as possible, and in the small job games fingers tap everywhere. */
+const hurry = () => {
+  for (const id in Minis.games) {
+    const g = Minis.games[id],
+      open = g.open;
+    g.open = who => {
+      const x = open.call(g, who),
+        play = x.play.bind(x);
+      window.__job = id;
+      return {
+        ...x,
+        async play() {
+          const stars = await play();
+          (window.__jobs ||= []).push(id);
+          window.__job = '';
+          return stars;
+        },
+        close: () => x.close()
+      };
+    };
+  }
+  const c = new MessageChannel();
+  let last = 0;
+  c.port1.onmessage = () => {
+    const t = performance.now();
+    for (let i = 0; i < 6; i++) World.frame(1 / 30, true);
+    if (document.body.dataset.s === 'mini' && window.__job && t - last > 25) {
+      last = t;
+      const x = Math.random() * innerWidth,
+        o = {
+          clientX: x,
+          clientY: innerHeight * (0.3 + Math.random() * 0.6),
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          isPrimary: true
+        };
+      for (const [type, more] of [['pointermove'], ['pointerdown'], ['pointermove', { clientX: x + 30 }], ['pointerup']])
+        World.canvas.dispatchEvent(new PointerEvent(type, { ...o, ...more }));
+    }
+    setTimeout(() => c.port2.postMessage(0), 0);
+  };
+  c.port2.postMessage(0);
+};
+/** Taps one of the buttons that a child could tap now. */
+const tap = () => {
+  const end = document.querySelector('.podium');
+  if (document.body.dataset.s === 'end' && end) return { end: end.innerText.replace(/\n+/g, ' | ') };
+  const c = [...document.querySelectorAll('#dock button:not(:disabled), #show button:not(:disabled):not(.ear), #helper button')].filter(
+    e => e.offsetParent && !e.closest('.chip')
+  );
+  c[Math.floor(Math.random() * c.length)]?.click();
+  return {
+    at: document.body.dataset.s,
+    text: (document.querySelector('#show') || document.querySelector('#dock')).innerText.replace(/\n+/g, ' | ').slice(0, 200),
+    taps: c.length ? 1 : 0
+  };
+};
+const choose = async (p, kind, level) => {
+  await p.click('#k-' + kind);
+  await p.click('#l' + level);
+  await p.click('#ok');
+};
+const solve = async p => {
+  const [a, b] = (await p.textContent('#veil .sum')).match(/\d+/g).map(Number);
+  for (const d of String(a * b)) await p.click(`#veil [data-n="${d}"]`);
+  await p.click('#veil [data-done]');
+};
+
+before(async () => {
+  browser = await playwright.chromium.launch({
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+  });
+});
+after(() => browser?.close());
+
+describe('the game', { concurrency: 2, timeout: 170_000 }, () => {
+  test('a whole game with two children and a computer friend', async t => {
+    const w = await serve();
+    t.after(w.close);
+    const p = await open(t, w, { init: told, size: [390, 700] });
+    await p.evaluate(hurry);
+    await p.click('#play');
+    await p.click('#n2');
+    await choose(p, 'tiger', 0);
+    await choose(p, 'rabbit', 2);
+    await p.click('#f1');
+    let r,
+      seq = -1,
+      last = Date.now();
+    const began = last;
+    for (;;) {
+      r = await p.evaluate(tap);
+      if (r.end) break;
+      const now = await p.evaluate(() => JSON.parse(localStorage['karo2.save'] || '{}').seq);
+      if (now !== seq) [seq, last] = [now, Date.now()];
+      ok(Date.now() - last < 30000, 'the game stands still', { seq, r });
+      await sleep(12);
+    }
+    ok(Math.max(...r.end.match(/\$[\d,]+/g).map(x => +x.replace(/\D/g, ''))) >= 1e6, 'somebody has a million', r.end);
+    assert.equal(await p.evaluate(() => localStorage['karo2.save'] ?? null), null, 'a finished game is not offered again');
+    console.log(
+      `  the end after ${((Date.now() - began) / 1000).toFixed(0)} s, ${await p.evaluate(() => window.__jobs?.length ?? 0)} jobs done: ${r.end}`
+    );
+    await clean(p);
+  });
+
+  test('a whole game on two devices through the room server', async t => {
+    const w = await serve();
+    t.after(w.close);
+    const allowed = () => ['told', 'online'].forEach(k => localStorage.setItem('karo2.' + k, '1')),
+      A = await open(t, w, { init: allowed }),
+      B = await open(t, w, { init: allowed, size: [844, 390] });
+    for (const p of [A, B]) await connection(p.context(), { latency: [5, 40] });
+    await A.click('#online');
+    await A.click('#make');
+    await choose(A, 'rabbit', 0);
+    await A.waitForSelector('#lobby');
+    const code = await A.evaluate(() => Net.room().code);
+    await B.click('#online');
+    await B.click('#enter');
+    for (const d of code) await B.click(`#dock [data-n="${d}"]`);
+    await B.click('#dock [data-done]');
+    await B.waitForSelector('#k-tiger');
+    ok(await B.isDisabled('#k-rabbit'), 'the rabbit is taken');
+    await choose(B, 'tiger', 1);
+    await A.waitForFunction(() => document.querySelectorAll('#lobby .seats img').length === 2);
+    await A.click('#more');
+    await B.waitForFunction(() => /Friend/.test(document.querySelector('#lobby').innerText));
+    await A.click('#begin');
+    await Promise.all([A, B].map(p => p.waitForFunction(() => document.body.dataset.s === 'game', null, { timeout: 15000 })));
+    await Promise.all([A, B].map(p => p.evaluate(hurry)));
+    const began = Date.now(),
+      ends = [];
+    let seq = '',
+      last = Date.now();
+    while (!ends[0] || !ends[1]) {
+      const r = await Promise.all([A, B].map(p => p.evaluate(tap)));
+      r.forEach((x, i) => x.end && (ends[i] ||= x.end));
+      const now = (await Promise.all([A, B].map(p => p.evaluate(() => Net.room()?.state?.seq)))).join();
+      if (now !== seq) [seq, last] = [now, Date.now()];
+      ok(Date.now() - last < 30000, 'the game stands still', { seq, r });
+      await sleep(12);
+    }
+    const plain = s => s.replace(/\b(You|Bunny|Sheru|Appu|Mithu|Pandu|Mano|Friend)\b/g, '*');
+    assert.equal(plain(ends[0]), plain(ends[1]), 'both see the same ending');
+    const n = k => w.seen.filter(r => r.do === k).length;
+    console.log(
+      `  the end after ${((Date.now() - began) / 1000).toFixed(0)} s, move ${seq}; the server got ${n('move')} moves, ${n('beat')} signs of life, ${n('look')} looks: ${ends[0]}`
+    );
+    await clean(A);
+    await clean(B);
+  });
+
+  test('a friend who answers faster than the pictures here', async t => {
+    // the friend is played from here through the room server, so that several moves arrive at once
+    const w = await serve();
+    t.after(w.close);
+    const p = await open(t, w, { init: () => ['told', 'online'].forEach(k => localStorage.setItem('karo2.' + k, '1')) }),
+      me = { id: 'quickfriend', key: 'quickfriend'.repeat(2) };
+    const ask = async o => {
+      const r = await p.request.post(w.url + 'api/room', { data: JSON.stringify({ ...me, room: code, ...o }) });
+      ok(r.ok(), 'the room server says yes to ' + o.do, await r.text());
+      return r.json();
+    };
+    let code = '',
+      game = 0;
+    code = (await ask({ do: 'open', kind: 'rabbit', lvl: 0 })).code;
+    await p.evaluate(hurry);
+    await p.click('#online');
+    await p.click('#enter');
+    for (const d of code) await p.click(`#dock [data-n="${d}"]`);
+    await p.click('#dock [data-done]');
+    await choose(p, 'tiger', 0);
+    await p.waitForSelector('#lobby');
+    const id = await p.evaluate(() => Net.me());
+    let s;
+    do {
+      s = E.create([
+        { kind: 'rabbit', lvl: 0, id: me.id },
+        { kind: 'tiger', lvl: 0, id }
+      ]);
+      while (s.phase !== 'over' && (s.phase !== 'quiz' || s.turn)) s = E.act(s, E.bot(s));
+    } while (s.phase === 'over'); // some games end without a quiz for the friend
+    const send = async (...moves) => {
+      for (const m of moves)
+        s = E.act(s, m === 'yes' ? { t: 'ans', k: s.quiz.q.k } : m === 'no' ? { t: 'ans', k: s.quiz.q.k ? 0 : 1 } : { t: m });
+      await ask({ do: 'move', game: Math.max(1, game), s });
+      game = 1;
+    };
+    const sees = (what, label) =>
+      p.waitForFunction(what, null, { timeout: 15000 }).catch(async () => assert.fail(`${label}: ${await p.innerText('body')}`));
+    await send();
+    await sees(() => document.querySelector('#show .ans'), 'the first question');
+    await send('yes');
+    await sees(() => document.querySelector('#show .deal'), 'the friend may go on or stop');
+    await send('more', 'yes');
+    await sees(
+      () => /Now for 6|right/i.test(document.querySelector('#show .says').innerText) || !document.querySelector('#show .deal'),
+      'the second answer'
+    );
+    await sees(
+      () => document.querySelector('#show .deal') && /10/.test(document.querySelector('#show h2').innerText),
+      'six coins, or on for ten'
+    );
+    await send('more', 'no', 'next');
+    await sees(() => document.querySelector('#roll') || document.querySelector('#dock .say button'), 'it is my turn');
+    await clean(p);
+  });
+
+  test('going on from every kind of moment', async t => {
+    const w = await serve();
+    t.after(w.close);
+    const p = await open(t, w, { init: told });
+    const moments = [
+      'pick',
+      'job',
+      'shop',
+      'gift',
+      'nap',
+      'done',
+      'first question',
+      'hint',
+      'one right',
+      'three right',
+      'friend rolls',
+      'friend answers',
+      'friend was right'
+    ];
+    for (const m of moments) {
+      const from = await p.evaluate(m => {
+        const E = Engine,
+          mine = g => g.turn === 0,
+          quiz = (g, st) => g.phase === 'quiz' && g.quiz.st === st;
+        const is = {
+          pick: g => mine(g) && g.phase === 'pick',
+          job: g => mine(g) && g.phase === 'job',
+          shop: g => mine(g) && g.phase === 'shop',
+          gift: g => mine(g) && g.phase === 'gift',
+          nap: g => mine(g) && g.phase === 'nap',
+          done: g => mine(g) && g.phase === 'done',
+          'first question': g => mine(g) && quiz(g, 'ask') && g.quiz.n === 0,
+          hint: g => mine(g) && g.phase === 'quiz' && g.quiz.gone?.length,
+          'one right': g => mine(g) && quiz(g, 'right') && g.quiz.n === 1,
+          'three right': g => mine(g) && quiz(g, 'right') && g.quiz.n === 2,
+          'friend rolls': g => !mine(g) && g.phase === 'roll',
+          'friend answers': g => !mine(g) && quiz(g, 'ask'),
+          'friend was right': g => !mine(g) && quiz(g, 'right')
+        }[m];
+        for (let t = 0; t < 900; t++) {
+          let g = E.create([
+            { kind: 'rabbit', lvl: 0 },
+            { kind: 'tiger', bot: 1 }
+          ]);
+          for (let i = 0; i < 500 && g.phase !== 'over'; i++) {
+            if (is(g)) {
+              localStorage.setItem('karo2.save', JSON.stringify(g));
+              return g.seq;
+            }
+            g = E.act(g, m === 'hint' && mine(g) && g.phase === 'quiz' && g.quiz.hint ? { t: 'hint' } : E.bot(g)) || g;
+          }
+        }
+        return 0;
+      }, m);
+      ok(from, 'found such a moment: ' + m);
+      await p.reload();
+      await p.waitForFunction(() => document.body.dataset.s === 'title' && !document.getElementById('load'), null, { timeout: 40000 });
+      await p.evaluate(hurry);
+      await p.click('#play');
+      const r = await p.evaluate(async from => {
+        const t = performance.now();
+        while (performance.now() - t < 12000) {
+          if (JSON.parse(localStorage['karo2.save']).seq > from || (document.body.dataset.s === 'mini' && !document.querySelector('#show')))
+            return '';
+          const c = [...document.querySelectorAll('#dock button:not(:disabled), #show button:not(:disabled):not(.ear):not(.help)')].filter(
+            e => e.offsetParent && !e.closest('.chip')
+          );
+          c.at(-1)?.click();
+          await new Promise(ok => setTimeout(ok, 120));
+        }
+        return (document.querySelector('#show') || document.querySelector('#dock')).innerText;
+      }, from);
+      assert.equal(r, '', 'goes on: ' + m);
+    }
+    await clean(p);
+  });
+
+  test('the area for grown-ups, and the pages', async t => {
+    const w = await serve();
+    t.after(w.close);
+    const p = await open(t, w, { init: told, size: [360, 640] });
+    await p.click('#online');
+    for (const d of '999') await p.click(`#veil [data-n="${d}"]`).catch(() => {});
+    if (!(await p.isDisabled('#veil [data-done]'))) await p.click('#veil [data-done]');
+    ok(await p.isVisible('#veil .sum'), 'a wrong answer does not open the gate');
+    await p.click('#veil .back');
+    assert.equal(await p.$('#veil'), null, 'back');
+    assert.equal(w.seen.length, 0, 'no contact with the server before a grown-up agrees');
+    await p.click('#online');
+    await solve(p);
+    await p.click('#veil [data-close]');
+    assert.equal(await p.evaluate(() => localStorage['karo2.online'] ?? null), null, 'not now');
+    await p.click('#online');
+    await solve(p);
+    await p.click('#g-yes');
+    await p.waitForSelector('#make');
+    await p.click('#dock .back');
+    await p.click('#online');
+    await p.waitForSelector('#make', { timeout: 5000 }); // asked only once
+    await p.click('#make');
+    await choose(p, 'cat', 1);
+    await p.waitForSelector('#lobby');
+    assert.equal(w.store.rooms.size, 1, 'a room');
+    await p.click('#menu');
+    await p.click('#o-grown');
+    await solve(p);
+    assert.equal(await p.getAttribute('#g-online', 'aria-checked'), 'true');
+    await p.click('#g-online');
+    await p.waitForFunction(() => document.body.dataset.s === 'title');
+    await sleep(200);
+    assert.equal(w.store.rooms.size, 0, 'switched off: the room is left at once');
+    await p.click('#opts');
+    await p.click('#o-grown');
+    await solve(p);
+    await p.click('#g-erase');
+    ok(await p.evaluate(() => Object.keys(localStorage).some(k => k.startsWith('karo2.'))), 'asks once more');
+    await Promise.all([p.waitForNavigation(), p.click('#g-erase')]);
+    await clean(p);
+    for (const name of ['privacy', 'terms', 'support', 'credits']) {
+      const q = await open(t, w, { path: name + '.html', wait: false, size: [360, 640] });
+      ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' fits on a small phone');
+      const links = await q.$$eval('a', L =>
+        L.map(a => ({ href: a.getAttribute('href'), blank: a.target === '_blank' && /noopener/.test(a.rel) }))
+      );
+      for (const l of links) {
+        if (/^https:/.test(l.href)) ok(l.blank, 'opens beside the game: ' + l.href);
+        else if (!/^(#|mailto:[^\s@]+@[^\s@]+$)/.test(l.href))
+          assert.equal((await q.request.get(new URL(l.href, w.url).href)).status(), 200, l.href);
+      }
+      await clean(q);
+    }
+  });
+
+  test('when something is missing', async t => {
+    const w = await serve();
+    t.after(w.close);
+    const said = async (route, init) => {
+      const c = await browser.newContext({ viewport: { width: 390, height: 700 } });
+      t.after(() => c.close());
+      if (route) await c.route(...route);
+      const p = await open(t, w, { context: c, wait: false, init });
+      await p.waitForFunction(() => !/Unpacking/.test(document.querySelector('#msg').textContent), null, { timeout: 20000 });
+      return p.textContent('#msg');
+    };
+    assert.match(await said(['**/three.min.js', r => r.abort()]), /did not arrive/);
+    assert.match(
+      await said(null, () => {
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, ...a) {
+          return /webgl/.test(type) ? null : get.call(this, type, ...a);
+        };
+      }),
+      /cannot show 3D/
+    );
+  });
+
+  test('large letters, the pause button, and a phone that takes the 3D memory away', async t => {
+    const w = await serve();
+    t.after(w.close);
+    const p = await open(t, w, {
+      init: () => {
+        localStorage.setItem('karo2.told', '1');
+        // the web view of Android makes all letters larger when the phone is set so: here twice as large
+        const d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+          get() {
+            return d.get.call(this) * (this.style.fontSize === '100px' ? 2 : 1);
+          }
+        });
+      }
+    });
+    const plain = await open(t, w, { init: told }),
+      letters = q => q.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#play')).fontSize));
+    assert.equal(((await letters(p)) * 2) / (await letters(plain)), 1.25, 'letters grow by a quarter, so that nothing is cut off');
+    await clean(plain);
+    await p.evaluate(() => {
+      window.__t = 0;
+      World.every(dt => (window.__t += dt));
+    });
+    const passed = async () => {
+      await sleep(200);
+      const t = await p.evaluate(() => window.__t);
+      await sleep(400);
+      return (await p.evaluate(() => window.__t)) - t;
+    };
+    ok((await passed()) > 0.1, 'time goes on');
+    await p.click('#opts');
+    ok((await passed()) < 0.01, 'time stands still while the menu is open');
+    await p.click('#o-back');
+    ok((await passed()) > 0.1, 'and goes on afterwards');
+    const lose = () =>
+      p.evaluate(() => {
+        window.__memory = World.canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+        window.__memory.loseContext();
+      });
+    await lose();
+    ok((await passed()) < 0.01, 'the game waits while there is no picture');
+    await p.evaluate(() => window.__memory.restoreContext());
+    ok((await passed()) > 0.1, 'and goes on when it is back');
+    await lose();
+    await p.waitForFunction(() => !window.__memory && document.body.dataset.s === 'title', null, { timeout: 60000 }); // it does not come back: the page starts again
+    await clean(p);
+  });
+
+  test('inside the phone app: the voice of the phone, the back button, online play', async t => {
+    const w = await serve();
+    t.after(w.close);
+    const p = await open(t, w, {
+      size: [412, 915],
+      init: () => {
+        // what the app puts into the page
+        window.__app = { said: [], back: null, away: 0 };
+        window.Capacitor = {
+          isNativePlatform: () => true,
+          Plugins: {
+            TextToSpeech: { speak: o => (window.__app.said.push(o), new Promise(ok => setTimeout(ok, 30))), stop: async () => {} },
+            App: {
+              addListener: (name, f) => name === 'backButton' && (window.__app.back = f),
+              minimizeApp: async () => window.__app.away++
+            }
+          }
+        };
+      }
+    });
+    const back = () => p.evaluate(() => window.__app.back());
+    await back();
+    assert.equal(await p.evaluate(() => window.__app.away), 1, 'back on the title leaves the app');
+    await p.click('#play');
+    await p.waitForFunction(() => window.__app.said.length > 0);
+    const s = await p.evaluate(() => window.__app.said[0]);
+    ok(/How many children/.test(s.text) && /^en/.test(s.lang), 'reads with the voice of the phone', s);
+    await back();
+    assert.equal(await p.evaluate(() => document.body.dataset.s), 'title', 'back goes one step back');
+    await p.click('#opts');
+    await back();
+    assert.equal(await p.$('#veil'), null, 'back closes the menu');
+    await p.evaluate(() => localStorage.setItem('karo2.online', '1'));
+    await p.click('#online');
+    await p.waitForSelector('#dock .say');
+    assert.match(await p.textContent('#dock .say'), /not switched on here/, 'an app without a web address has no rooms');
+    await clean(p);
+  });
+});

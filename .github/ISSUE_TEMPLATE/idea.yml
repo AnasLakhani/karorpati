@@ -1,0 +1,12 @@
+name: An idea or a question
+description: New jobs for the town, new quiz questions, translations, or anything you would like to know
+body:
+  - type: markdown
+    attributes:
+      value: Everything here is public. Please never write the name, a picture or other personal details of a child.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What is on your mind?
+    validations:
+      required: true
