@@ -15,6 +15,8 @@ export const HEADERS = Object.fromEntries(
   JSON.parse(await readFile(join(ROOT, 'vercel.json'), 'utf8')).headers[0].headers.map(h => [h.key, h.value])
 );
 export const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+/** How many times longer everything may take: GitHub's machines have only two processor cores and no graphics chip. */
+export const PATIENCE = process.env.CI ? 6 : 1;
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',

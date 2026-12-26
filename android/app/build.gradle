@@ -17,6 +17,9 @@ android {
         versionCode 1 // one higher for every upload to the store
         versionName "1.0.0"
     }
+    lint {
+        sarifReport = false // version 9.4 of the Android tools can crash while writing this report; the others are enough
+    }
     signingConfigs {
         if (keyFile.exists()) {
             release {

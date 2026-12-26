@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   rules-and-rooms:
+    name: rules and room server
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -19,12 +20,19 @@ jobs:
         env:
           REDIS: 1 # also with a real Redis database
   browser:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [online, game]
+        include:
+          - name: online rooms
+            tests: test/online.test.js
+          - name: whole games
+            tests: --test-name-pattern="whole game" test/game.test.js
+          - name: every screen
+            tests: --test-skip-pattern="whole game" test/game.test.js
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -33,4 +41,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: node --test test/${{ matrix.part }}.test.js
+      - run: node --test ${{ matrix.tests }}

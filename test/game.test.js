@@ -2,7 +2,8 @@
 // Time runs as fast as the computer can, drawing is switched off unless a picture is wanted, and the taps are random.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { connection, playwright, serve, sleep } from './browser.js';
+import { availableParallelism } from 'node:os';
+import { PATIENCE, connection, playwright, serve, sleep } from './browser.js';
 import { Engine as E } from './rules.js';
 
 const ok = (c, label, more) => assert.ok(c, more === undefined ? label : `${label}: ${JSON.stringify(more).slice(0, 900)}`);
@@ -26,13 +27,16 @@ async function open(t, w, { size = [390, 844], context, init, path = '', wait = 
     addEventListener('securitypolicyviolation', e => window.__blocked.push(e.violatedDirective + ' ' + e.blockedURI));
   });
   if (init) await context.addInitScript(init);
+  context.setDefaultTimeout(30000 * PATIENCE);
   const p = await context.newPage();
   p.errs = [];
   p.on('pageerror', e => p.errs.push(e.message));
   p.on('request', r => !r.url().startsWith(w.url) && !/^(data|blob):/.test(r.url()) && p.errs.push('asks a stranger: ' + r.url()));
   await p.goto(w.url + path);
   if (wait)
-    await p.waitForFunction(() => document.body.dataset.s === 'title' && !document.getElementById('load'), null, { timeout: 40000 });
+    await p.waitForFunction(() => document.body.dataset.s === 'title' && !document.getElementById('load'), null, {
+      timeout: 40000 * PATIENCE
+    });
   return p;
 }
 const clean = async p => {
@@ -118,7 +122,7 @@ before(async () => {
 });
 after(() => browser?.close());
 
-describe('the game', { concurrency: 2, timeout: 170_000 }, () => {
+describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout: 170_000 * PATIENCE }, () => {
   test('a whole game with two children and a computer friend', async t => {
     const w = await serve();
     t.after(w.close);
@@ -172,7 +176,7 @@ describe('the game', { concurrency: 2, timeout: 170_000 }, () => {
     await A.click('#more');
     await B.waitForFunction(() => /Friend/.test(document.querySelector('#lobby').innerText));
     await A.click('#begin');
-    await Promise.all([A, B].map(p => p.waitForFunction(() => document.body.dataset.s === 'game', null, { timeout: 15000 })));
+    await Promise.all([A, B].map(p => p.waitForFunction(() => document.body.dataset.s === 'game', null, { timeout: 15000 * PATIENCE })));
     await Promise.all([A, B].map(p => p.evaluate(hurry)));
     const began = Date.now(),
       ends = [];
@@ -233,7 +237,7 @@ describe('the game', { concurrency: 2, timeout: 170_000 }, () => {
       game = 1;
     };
     const sees = (what, label) =>
-      p.waitForFunction(what, null, { timeout: 15000 }).catch(async () => assert.fail(`${label}: ${await p.innerText('body')}`));
+      p.waitForFunction(what, null, { timeout: 15000 * PATIENCE }).catch(async () => assert.fail(`${label}: ${await p.innerText('body')}`));
     await send();
     await sees(() => document.querySelector('#show .ans'), 'the first question');
     await send('yes');
@@ -308,22 +312,30 @@ describe('the game', { concurrency: 2, timeout: 170_000 }, () => {
       }, m);
       ok(from, 'found such a moment: ' + m);
       await p.reload();
-      await p.waitForFunction(() => document.body.dataset.s === 'title' && !document.getElementById('load'), null, { timeout: 40000 });
+      await p.waitForFunction(() => document.body.dataset.s === 'title' && !document.getElementById('load'), null, {
+        timeout: 40000 * PATIENCE
+      });
       await p.evaluate(hurry);
       await p.click('#play');
-      const r = await p.evaluate(async from => {
-        const t = performance.now();
-        while (performance.now() - t < 12000) {
-          if (JSON.parse(localStorage['karo2.save']).seq > from || (document.body.dataset.s === 'mini' && !document.querySelector('#show')))
-            return '';
-          const c = [...document.querySelectorAll('#dock button:not(:disabled), #show button:not(:disabled):not(.ear):not(.help)')].filter(
-            e => e.offsetParent && !e.closest('.chip')
-          );
-          c.at(-1)?.click();
-          await new Promise(ok => setTimeout(ok, 120));
-        }
-        return (document.querySelector('#show') || document.querySelector('#dock')).innerText;
-      }, from);
+      const r = await p.evaluate(
+        async ({ from, limit }) => {
+          const end = performance.now() + limit;
+          while (performance.now() < end) {
+            if (
+              JSON.parse(localStorage['karo2.save']).seq > from ||
+              (document.body.dataset.s === 'mini' && !document.querySelector('#show'))
+            )
+              return '';
+            const c = [
+              ...document.querySelectorAll('#dock button:not(:disabled), #show button:not(:disabled):not(.ear):not(.help)')
+            ].filter(e => e.offsetParent && !e.closest('.chip'));
+            c.at(-1)?.click();
+            await new Promise(ok => setTimeout(ok, 120));
+          }
+          return (document.querySelector('#show') || document.querySelector('#dock')).innerText;
+        },
+        { from, limit: 12000 * PATIENCE }
+      );
       assert.equal(r, '', 'goes on: ' + m);
     }
     await clean(p);
@@ -350,7 +362,7 @@ describe('the game', { concurrency: 2, timeout: 170_000 }, () => {
     await p.waitForSelector('#make');
     await p.click('#dock .back');
     await p.click('#online');
-    await p.waitForSelector('#make', { timeout: 5000 }); // asked only once
+    await p.waitForSelector('#make', { timeout: 5000 * PATIENCE }); // asked only once
     await p.click('#make');
     await choose(p, 'cat', 1);
     await p.waitForSelector('#lobby');
@@ -393,7 +405,7 @@ describe('the game', { concurrency: 2, timeout: 170_000 }, () => {
       t.after(() => c.close());
       if (route) await c.route(...route);
       const p = await open(t, w, { context: c, wait: false, init });
-      await p.waitForFunction(() => !/Unpacking/.test(document.querySelector('#msg').textContent), null, { timeout: 20000 });
+      await p.waitForFunction(() => !/Unpacking/.test(document.querySelector('#msg').textContent), null, { timeout: 20000 * PATIENCE });
       return p.textContent('#msg');
     };
     assert.match(await said(['**/three.min.js', r => r.abort()]), /did not arrive/);
@@ -452,7 +464,7 @@ describe('the game', { concurrency: 2, timeout: 170_000 }, () => {
     await p.evaluate(() => window.__memory.restoreContext());
     ok((await passed()) > 0.1, 'and goes on when it is back');
     await lose();
-    await p.waitForFunction(() => !window.__memory && document.body.dataset.s === 'title', null, { timeout: 60000 }); // it does not come back: the page starts again
+    await p.waitForFunction(() => !window.__memory && document.body.dataset.s === 'title', null, { timeout: 60000 * PATIENCE }); // it does not come back: the page starts again
     await clean(p);
   });
 

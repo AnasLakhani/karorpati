@@ -2,7 +2,7 @@
 // Instead of the 3D town each page runs test/mini.js, which plays by itself and writes down what it saw.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { connection, playwright, serve, sleep } from './browser.js';
+import { PATIENCE, connection, playwright, serve, sleep } from './browser.js';
 
 const HTML =
   '<!doctype html><title>net</title>' +
@@ -26,7 +26,7 @@ const join = (p, code) => run(p, c => tryIt(Net.join(c)), code);
 const hostRoom = (p, kind = 'tiger', lvl = 0) => run(p, o => Net.host(o), { kind, lvl });
 async function until(p, fn, arg, label, ms = 6000) {
   try {
-    await p.waitForFunction(fn, arg, { timeout: ms, polling: 15 });
+    await p.waitForFunction(fn, arg, { timeout: ms * PATIENCE, polling: 15 });
   } catch {
     const at = await run(p, () => ({
       room: Net.room() && { ...Net.room(), state: Net.room().state?.seq },
@@ -86,7 +86,7 @@ before(async () => {
 });
 after(() => browser?.close());
 
-describe('playing together', { concurrency: 3, timeout: 90_000 }, () => {
+describe('playing together', { concurrency: 3, timeout: 90_000 * PATIENCE }, () => {
   test('coming together in a room', async t => {
     const w = await setting(t, 5),
       [A, B, C, D, X] = w.D;

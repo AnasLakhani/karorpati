@@ -34,7 +34,7 @@ echo "Android: $image"
 for device in pixel_7 pixel; do
   echo no | avdmanager create avd --force --name phone --package "$image" --device "$device" && break
 done
-printf 'hw.cpu.ncore=4\nhw.ramSize=4096\ndisk.dataPartition.size=4G\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+printf 'hw.cpu.ncore=4\nhw.ramSize=4096\ndisk.dataPartition.size=3G\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
 
 emulator -avd phone -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim > emulator.log 2>&1 &
 phone=$!
