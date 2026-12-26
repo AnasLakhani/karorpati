@@ -1,0 +1,7 @@
+Karorpati is a board game for children. It needs no account and works without the internet.
+
+PARENTAL GATE: The privacy policy, the help pages, all links to websites and the switch for online play are behind a multiplication. On the first screen, tap the button with the loudspeaker, then "For grown-ups". During a game, the menu is the button with two red bars. The button "Play online" on the first screen leads to the same gate the first time.
+
+ONLINE PLAY: It is off until a grown-up switches it on. To try it, use two devices. On both, tap "Play online", solve the multiplication and tap "Switch on". On the first device, tap "Make a room" and choose an animal: four digits appear. On the second, tap "I have a number", enter the four digits and choose another animal. Then tap "Start" on the first device. There is no chat, there are no names, and players cannot send texts or pictures. The rooms are on our own small server. They are erased when the last player leaves, or at the latest one day after everybody has stopped playing.
+
+MONEY: All dollars and coins are toy money. Nobody bets anything: the dice only decide how far an animal walks, and in the quiz a child may take the coins or answer one more question for more. A wrong answer still brings one coin. Surprises on the board cannot be bought. There are no purchases, no advertisements, no analytics and no third-party SDKs that collect data.
