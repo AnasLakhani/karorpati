@@ -1,0 +1,10 @@
+# only the game and its room server go to Vercel
+/android
+/ios
+/store
+/test
+/tools
+/docs
+/.github
+/server/dev.js
+node_modules
