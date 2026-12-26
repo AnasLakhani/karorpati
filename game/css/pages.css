@@ -1,0 +1,184 @@
+/* pages.css: the pages for grown-ups: privacy, terms, help and credits */
+:root {
+  --ink: #3a2117;
+  --soft: #7c5a45;
+  --paper: #fffaf0;
+  --wood: #e3b57b;
+  --blue: #1f5f9f;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  background: #bfe3dc;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px))
+    calc(40px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
+  font:
+    17px/1.6 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  color: var(--ink);
+}
+main,
+nav {
+  max-width: 720px;
+  margin: 0 auto;
+}
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+  font:
+    700 16px/1.2 Grandstander,
+    system-ui,
+    sans-serif;
+}
+nav a {
+  display: block;
+  padding: 13px 16px 11px;
+  border-radius: 16px;
+  background: #fbe6c0;
+  color: var(--ink);
+  text-decoration: none;
+}
+nav a:first-child {
+  background: #35904a;
+  color: #fff;
+}
+nav a[aria-current] {
+  background: var(--paper);
+  box-shadow: 0 4px 0 var(--wood);
+}
+main {
+  padding: 26px clamp(18px, 5vw, 44px) 34px;
+  border-radius: 28px;
+  background: var(--paper);
+  box-shadow: 0 9px 0 var(--wood);
+  overflow-wrap: break-word;
+}
+h1,
+h2 {
+  font-family: Grandstander, system-ui, sans-serif;
+  font-weight: 800;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+h1 {
+  margin: 0 0 4px;
+  font-size: clamp(30px, 7vw, 42px);
+}
+h2 {
+  margin: 34px 0 8px;
+  font-size: 24px;
+}
+p,
+ul,
+dl {
+  margin: 0 0 14px;
+}
+ul {
+  padding-left: 22px;
+}
+li {
+  margin-bottom: 6px;
+}
+a {
+  color: var(--blue);
+  text-underline-offset: 3px;
+}
+main a {
+  padding: 11px 0; /* room for a finger; the lines stay where they are */
+}
+.date {
+  color: var(--soft);
+  font-size: 15px;
+}
+.short {
+  margin: 20px 0 0;
+  padding: 16px 20px 6px;
+  border-radius: 20px;
+  background: #e6f3e4;
+}
+.table {
+  overflow-x: auto;
+  margin-bottom: 14px;
+}
+table {
+  width: 100%;
+  min-width: 480px;
+  border-collapse: collapse;
+  font-size: 16px;
+  line-height: 1.45;
+}
+th,
+td {
+  padding: 10px 12px 10px 0;
+  border-top: 1px solid #ead3a9;
+  text-align: left;
+  vertical-align: top;
+}
+thead th {
+  border: 0;
+  color: var(--soft);
+  font-weight: 600;
+}
+pre {
+  overflow: auto;
+  max-height: 320px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #fbefd8;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+summary {
+  cursor: pointer;
+  padding: 9px 0;
+}
+@media (max-width: 480px) {
+  /* three narrow columns are hard to read: one cell below the other, and what counts for all rows at the end */
+  table,
+  td {
+    display: block;
+    min-width: 0;
+  }
+  thead {
+    display: none;
+  }
+  tbody {
+    display: flex;
+    flex-direction: column;
+  }
+  tr {
+    display: contents;
+  }
+  td {
+    padding: 0 0 10px;
+    border: 0;
+  }
+  td:first-child,
+  td[rowspan] {
+    padding: 10px 0 4px;
+    border-top: 1px solid #ead3a9;
+  }
+  td:first-child {
+    font-weight: 600;
+  }
+  td[rowspan] {
+    order: 1;
+  }
+  td[rowspan]::before {
+    content: 'How long: ';
+    font-weight: 600;
+  }
+}

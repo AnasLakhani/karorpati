@@ -1,0 +1,19 @@
+/* Grandstander by Tyler Finck, SIL Open Font License 1.1, see fonts/OFL.txt */
+@font-face {
+  font-family: Grandstander;
+  font-weight: 700;
+  font-display: swap;
+  src: url(../fonts/grandstander-700.woff2) format('woff2');
+}
+@font-face {
+  font-family: Grandstander;
+  font-weight: 800;
+  font-display: swap;
+  src: url(../fonts/grandstander-800.woff2) format('woff2');
+}
+@font-face {
+  font-family: Grandstander;
+  font-weight: 900;
+  font-display: swap;
+  src: url(../fonts/grandstander-900.woff2) format('woff2');
+}

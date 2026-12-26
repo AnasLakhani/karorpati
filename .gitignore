@@ -1,0 +1,19 @@
+node_modules/
+.vercel/
+.DS_Store
+*.log
+
+# keys for signing the apps and secrets never belong into the repository
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+keystore.properties
+.env
+.env.*
+
+# results of the automatic builds
+/build/
+photo-*
+emulator.log

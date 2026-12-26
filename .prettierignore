@@ -1,0 +1,9 @@
+# made by tools or by others
+node_modules
+package-lock.json
+game/lib
+android
+ios
+store
+# the long texts of these pages are easier to read and to translate in one line per paragraph
+game/*.html

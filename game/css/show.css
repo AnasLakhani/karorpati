@@ -1,0 +1,831 @@
+/* show.css: the question board of the quiz show, painted planks on a thick board. Every rule sits under #show */
+#show {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  --lilac: #7a59c0;
+}
+#show .board {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(19px + var(--sb));
+  margin: 0 auto;
+  width: min(760px, calc(100% - 16px));
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-radius: 30px;
+  background: var(--paper);
+  box-shadow:
+    0 9px 0 var(--wood),
+    0 11px 0 var(--woodd),
+    0 20px 30px #2a0c0a66;
+}
+#show .up {
+  animation: show-up 0.5s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+@keyframes show-up {
+  from {
+    transform: translateY(60px);
+    opacity: 0;
+  }
+}
+
+/* the owl's speech bubble */
+#show .says {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: min(330px, calc(100% - 82px)); /* beside the pause button */
+  --tail: 40px;
+}
+#show .says p {
+  position: relative;
+  padding: 10px 18px 11px;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow:
+    0 5px 0 #d9c39c,
+    0 12px 16px #2a0c0a55;
+  font-weight: 800;
+  font-size: 21px;
+  line-height: 1.15;
+}
+#show .says p::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--tail) - 9px);
+  bottom: -9px;
+  width: 18px;
+  height: 18px;
+  background: var(--paper);
+  border-radius: 0 0 5px 0;
+  transform: rotate(45deg);
+  box-shadow: 4px 4px 0 #d9c39c;
+}
+#show .pop p {
+  animation: show-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+  transform-origin: var(--tail) 100%;
+}
+@keyframes show-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+/* three prizes, like steps; the child's animal stands on the one it plays for */
+#show .bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+#show .lad {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#show .lad li {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--wood) var(--grain, none) center / 420px;
+  box-shadow: 0 4px 0 var(--woodd);
+  font-weight: 900;
+  font-size: calc(25px / var(--grown));
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+#show .lad li:nth-child(2) {
+  height: 46px;
+}
+#show .lad li:nth-child(3) {
+  height: 52px;
+}
+#show .lad img {
+  width: 32px;
+  height: 32px;
+}
+#show .lad .me {
+  position: absolute;
+  left: 50%;
+  top: -39px;
+  width: 48px;
+  height: 48px;
+  margin-left: -24px;
+  filter: drop-shadow(0 4px 2px #5a2c0a55);
+}
+#show .step {
+  animation: show-step 0.7s 0.35s cubic-bezier(0.3, 1.3, 0.5, 1) backwards;
+}
+@keyframes show-step {
+  from {
+    transform: translateX(-104px);
+  }
+  45% {
+    transform: translate(-46px, -22px);
+  }
+}
+#show .lad .now {
+  background: var(--yellow);
+  box-shadow: 0 4px 0 #cf8f14;
+}
+#show .lad .done {
+  background: var(--green);
+  box-shadow: 0 4px 0 #256b38;
+  color: #fff;
+}
+#show .ic {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  fill: currentColor;
+}
+#show .lad .ic {
+  width: 24px;
+  height: 24px;
+}
+#show .ear {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  color: #fff;
+  background: var(--blue);
+  box-shadow:
+    inset 0 3px 0 #ffffff40,
+    0 5px 0 var(--wood),
+    0 7px 0 var(--woodd);
+}
+#show .ear .ic {
+  width: 34px;
+  height: 34px;
+}
+#show .ear:active {
+  transform: translateY(4px);
+}
+
+/* the question */
+#show .body {
+  display: grid;
+  gap: 12px;
+  align-content: center;
+}
+#show h2 {
+  font-size: calc(var(--q, 26px) / var(--grown));
+  line-height: 1.12;
+  text-align: center;
+  padding: 2px 2px 0;
+}
+#show .see {
+  --s: 60px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+#show .see b {
+  font-weight: 900;
+  font-size: 34px;
+  line-height: 1;
+}
+#show .tray {
+  flex: 0 1 calc(var(--n) * (var(--s) + 4px) + 20px);
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 20px;
+  background: #f3dcb1;
+  box-shadow:
+    inset 0 4px 0 #dcbd86,
+    inset 0 0 0 2px #e6cb9a;
+}
+#show .see img,
+#show .see i {
+  flex: 0 1 var(--s);
+  width: var(--s);
+  height: auto;
+  aspect-ratio: 1;
+}
+#show .see i {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #8a5a2e;
+  box-shadow: inset 0 5px 4px #4a2b1b99;
+  color: var(--yellow);
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+/* the answers: four planks, each with its letter in a dark hole */
+#show .ans {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 14px 12px;
+  padding-bottom: 8px;
+}
+#show .n3 .ans {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#show .a {
+  --c: var(--red);
+  --t: #fff;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 6px 10px 8px;
+  border-radius: 20px;
+  color: var(--t);
+  background: var(--c);
+  box-shadow:
+    inset 0 3px 0 #ffffff40,
+    0 6px 0 var(--wood),
+    0 8px 0 var(--woodd);
+  transition:
+    transform 0.16s,
+    box-shadow 0.16s,
+    background-color 0.3s,
+    opacity 0.3s;
+}
+#show .a1 {
+  --c: var(--blue);
+}
+#show .a2 {
+  --c: var(--yellow);
+  --t: var(--ink);
+}
+#show .a3 {
+  --c: var(--lilac);
+}
+#show .tx {
+  flex: 1;
+  padding-left: 20px;
+  font-weight: 900;
+  font-size: calc(var(--a, 24px) / var(--grown));
+  line-height: 1.08;
+  text-align: center;
+  text-wrap: balance;
+}
+#show .lt {
+  position: absolute;
+  left: -9px;
+  top: calc(50% - 21px);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 40px;
+  border-radius: 13px;
+  background: #5d3517;
+  box-shadow:
+    inset 0 4px 3px #2e170a,
+    0 0 0 3px var(--wood);
+}
+#show .lt img {
+  width: 31px;
+  height: 31px;
+}
+#show .pics .a {
+  min-height: 96px;
+  padding: 5px;
+  background: #fff0d2;
+  box-shadow:
+    inset 0 0 0 6px var(--c),
+    0 6px 0 var(--wood),
+    0 8px 0 var(--woodd);
+}
+#show .has.pics .ans {
+  padding-top: 5px;
+}
+#show .pics .lt {
+  left: -5px;
+  top: -10px;
+  width: 38px;
+  height: 38px;
+}
+#show .p {
+  width: min(100%, 118px);
+  height: auto;
+  aspect-ratio: 1;
+}
+#show .a:active:not(:disabled) {
+  transform: translateY(4px);
+}
+#show .a:disabled {
+  cursor: default;
+}
+#show .said {
+  transform: translateY(-5px);
+}
+#show .on {
+  transform: translateY(-3px);
+  z-index: 1;
+  box-shadow:
+    inset 0 3px 0 #ffffff40,
+    0 0 0 3px var(--paper),
+    0 0 0 8px var(--ink),
+    0 13px 12px 3px #2a0c0a4d;
+}
+#show .pics .on {
+  box-shadow:
+    inset 0 0 0 6px var(--c),
+    0 0 0 3px var(--paper),
+    0 0 0 8px var(--ink),
+    0 13px 12px 3px #2a0c0a4d;
+}
+#show .some .a:not(.on) {
+  opacity: 0.7;
+}
+#show .hush .on {
+  animation: show-hush 0.82s ease-in-out infinite alternate;
+}
+@keyframes show-hush {
+  to {
+    transform: translateY(-3px) scale(1.04);
+  }
+}
+#show .gone {
+  opacity: 0.3 !important;
+  filter: grayscale(1);
+  transform: scale(0.94);
+}
+#show .told .a:not(.yes) {
+  opacity: 0.5;
+}
+#show .told .no {
+  opacity: 0.85;
+}
+#show .yes {
+  --c: #2f9a4b;
+  --t: #fff;
+  z-index: 2;
+  transform: scale(1.04);
+  opacity: 1 !important;
+  box-shadow:
+    inset 0 3px 0 #ffffff40,
+    0 0 0 5px #ffe58a,
+    0 0 26px 12px #ffd23fb3,
+    0 8px 0 6px #d9a21e;
+}
+#show .pics .yes {
+  background: #ddf5d2;
+  box-shadow:
+    inset 0 0 0 7px var(--c),
+    0 0 0 5px #ffe58a,
+    0 0 26px 12px #ffd23fb3;
+}
+#show .a .tk {
+  width: 44px;
+  height: 44px;
+  margin: -2px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--paper);
+  color: #2f9a4b;
+  box-shadow: 0 3px 0 var(--woodd);
+  animation: show-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+/* what to do now */
+#show .foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 74px;
+  padding-bottom: 8px;
+}
+#show .foot .btn {
+  min-height: 62px;
+}
+#show .help {
+  flex: none;
+  padding: 7px 14px 9px 10px;
+  gap: 7px;
+  font-size: 20px;
+  color: var(--ink);
+  text-align: left;
+  background: #f0cd97 var(--grain, none) center / 480px;
+  background-blend-mode: soft-light;
+}
+#show .help span {
+  width: 4.1em;
+}
+#show .help img {
+  width: 52px;
+  height: 52px;
+  margin: -5px 0 -5px -4px;
+}
+#show .lock,
+#show .next {
+  flex: 1 1 0;
+  max-width: 320px;
+  padding: 10px 14px 12px;
+  font-size: 27px;
+}
+#show .next {
+  flex: 0 1 168px;
+}
+#show .line {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 21px;
+  line-height: 1.15;
+}
+#show .line img {
+  width: 50px;
+  height: 50px;
+  flex: none;
+}
+#show .dots {
+  display: inline-flex;
+  gap: 5px;
+  margin-left: 7px;
+}
+#show .dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--woodd);
+  animation: show-dot 1.8s ease-in-out infinite;
+}
+#show .dots i:nth-child(2) {
+  animation-delay: 0.25s;
+}
+#show .dots i:nth-child(3) {
+  animation-delay: 0.5s;
+}
+@keyframes show-dot {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-7px);
+  }
+}
+
+/* take the coins, or play on: two tiles of the same size */
+#show .two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding-bottom: 8px;
+}
+#show .d {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  align-items: end;
+  gap: 8px;
+  padding: 14px 8px 14px;
+  border-radius: 24px;
+  color: var(--ink);
+  background: var(--yellow);
+  box-shadow:
+    inset 0 3px 0 #ffffff66,
+    0 7px 0 var(--wood),
+    0 9px 0 var(--woodd);
+  transition:
+    transform 0.16s,
+    opacity 0.3s;
+}
+#show .play {
+  background: #8fcdf3;
+}
+#show .d b {
+  font-weight: 900;
+  font-size: 26px;
+  line-height: 1.05;
+}
+#show button.d:active:not(:disabled) {
+  transform: translateY(5px);
+}
+#show .d:disabled:not(.on) {
+  opacity: 0.5;
+}
+#show .pile {
+  --z: 38px;
+  display: grid;
+  justify-items: center;
+  padding-top: calc(var(--z) * 0.3);
+}
+#show .pile span {
+  display: flex;
+  margin-top: calc(var(--z) * -0.3);
+}
+#show .pile img {
+  width: var(--z);
+  height: var(--z);
+  margin: 0 calc(var(--z) * -0.05);
+  filter: drop-shadow(0 2px 1px #5a2c0a59);
+}
+
+@media (min-width: 600px) and (min-height: 541px) {
+  #show .board {
+    padding: 14px 20px 14px;
+  }
+  #show .body {
+    gap: 18px;
+  }
+  #show .a {
+    min-height: 82px;
+    padding: 8px 14px 10px;
+  }
+  #show .tx {
+    padding: 0;
+  }
+  #show .lt {
+    position: static;
+    width: 48px;
+    height: 48px;
+    border-radius: 15px;
+    flex: none;
+  }
+  #show .lt img {
+    width: 40px;
+    height: 40px;
+  }
+  #show .pics .lt {
+    position: absolute;
+    left: -6px;
+    top: -10px;
+    width: 46px;
+    height: 46px;
+  }
+  #show .p {
+    width: 136px;
+  }
+  #show .help {
+    padding: 7px 22px 9px 14px;
+    font-size: 22px;
+  }
+  #show .help span {
+    width: auto;
+  }
+  #show .see {
+    --s: 72px;
+  }
+  #show .says p {
+    font-size: 24px;
+  }
+  #show .pile {
+    --z: 44px;
+  }
+  #show .d b {
+    font-size: 30px;
+  }
+  #show .line {
+    font-size: 24px;
+  }
+  #show .a .tk {
+    width: 52px;
+    height: 52px;
+    margin: -2px;
+  }
+}
+@media (max-width: 380px) {
+  #show .lock .ic {
+    display: none;
+  }
+  #show .lock {
+    font-size: 26px;
+    padding: 10px 6px 12px;
+  }
+  #show .help {
+    font-size: 19px;
+    padding: 7px 8px 9px 8px;
+  }
+  #show .foot {
+    gap: 10px;
+  }
+}
+/* wide screens: the prizes become a real ladder at the side */
+@media (min-width: 900px) and (min-height: 541px) {
+  #show .board {
+    width: min(1120px, calc(100% - 40px));
+    grid-template: 'bar body' 1fr 'bar foot' auto / 150px minmax(0, 1fr);
+    column-gap: 26px;
+  }
+  #show .bar {
+    grid-area: bar;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+  }
+  #show .lad {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 12px;
+  }
+  #show .lad li,
+  #show .lad li:nth-child(n) {
+    flex: none;
+    height: 58px;
+    font-size: 32px;
+  }
+  #show .lad img {
+    width: 40px;
+    height: 40px;
+  }
+  #show .lad .me {
+    left: -30px;
+    top: -5px;
+    width: 66px;
+    height: 66px;
+    margin: 0;
+  }
+  #show .step {
+    animation-name: show-climb;
+  }
+  @keyframes show-climb {
+    from {
+      transform: translateY(70px);
+    }
+    45% {
+      transform: translate(-16px, 24px);
+    }
+  }
+  #show .body {
+    grid-area: body;
+  }
+  #show .foot {
+    grid-area: foot;
+  }
+}
+/* phones held sideways: the board stands on the right, the prizes are a ladder at its side.
+   --row is the height of an answer; show.js makes it smaller until everything fits */
+@media (orientation: landscape) and (max-height: 540px) {
+  #show .board {
+    --row: 64px;
+    left: auto;
+    right: calc(8px + var(--sr));
+    top: calc(8px + var(--st));
+    bottom: calc(19px + var(--sb));
+    margin: 0;
+    width: min(620px, calc((100% - var(--sl) - var(--sr)) * 0.66));
+    grid-template: 'bar body' minmax(0, 1fr) 'bar foot' auto / 74px minmax(0, 1fr);
+    gap: 4px 14px;
+    padding: 10px 12px 6px;
+  }
+  #show .bar {
+    grid-area: bar;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    padding-bottom: 12px;
+  }
+  #show .lad {
+    flex: none;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 9px;
+  }
+  #show .lad li,
+  #show .lad li:nth-child(n) {
+    flex: none;
+    height: 44px;
+    gap: 4px;
+  }
+  #show .lad img {
+    width: 27px;
+    height: 27px;
+  }
+  #show .lad .me {
+    position: static;
+    width: 42px;
+    height: 42px;
+    margin: 0 0 0 -4px;
+  }
+  /* room for two things: the animal or the coin or the tick, and the number */
+  #show .lad .me ~ :is(img, .ic),
+  #show .lad .done img:not(.me) {
+    display: none;
+  }
+  #show .step {
+    animation-name: show-up;
+  }
+  #show .ear {
+    width: auto;
+    height: 52px;
+  }
+  #show .body {
+    grid-area: body;
+    gap: 8px;
+  }
+  #show .foot {
+    grid-area: foot;
+    gap: 10px;
+    min-height: 64px;
+  }
+  #show .foot .btn {
+    min-height: 54px;
+  }
+  #show .help {
+    padding: 4px 10px 6px 8px;
+    font-size: 18px;
+  }
+  #show .help img {
+    width: 44px;
+    height: 44px;
+  }
+  #show .lock,
+  #show .next {
+    padding: 8px 8px 10px;
+    font-size: 24px;
+  }
+  #show .line {
+    font-size: 19px;
+  }
+  #show .line img {
+    width: 42px;
+    height: 42px;
+  }
+  #show .ans {
+    gap: 12px 11px;
+  }
+  #show .a {
+    min-height: var(--row);
+    padding: 4px 8px 6px;
+  }
+  #show .tx {
+    padding-left: 24px;
+  }
+  #show .pics .a {
+    min-height: 0;
+    padding: 7px;
+  }
+  /* four pictures stand side by side */
+  #show .n4.pics .ans {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #show .p {
+    width: min(100%, calc(var(--row) * 1.6));
+  }
+  #show .has .p {
+    width: calc(var(--row) + 6px);
+  }
+  #show .see {
+    --s: calc(var(--row) - 14px);
+  }
+  #show .tray {
+    padding: 4px 9px;
+  }
+  #show .pile {
+    --z: calc(var(--row) * 0.45);
+  }
+  #show .d {
+    padding: 7px 8px 9px;
+    gap: 4px;
+  }
+  #show .d b {
+    font-size: 24px;
+  }
+  #show .says {
+    max-width: calc((100% - var(--sl) - var(--sr)) * 0.34 - 24px);
+  }
+  #show .says p {
+    padding: 7px 14px 8px;
+    font-size: 19px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #show .up,
+  #show .step,
+  #show .pop p,
+  #show .a .tk,
+  #show .hush .on,
+  #show .dots i {
+    animation: none;
+  }
+  #show .a,
+  #show .d {
+    transition: none;
+  }
+}

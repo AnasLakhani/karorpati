@@ -1,0 +1,39 @@
+{
+  "name": "karorpati",
+  "version": "1.0.0",
+  "description": "A calm 3D board game for children in a toy town made of painted wood",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AnasLakhani/karorpati.git"
+  },
+  "bugs": "https://github.com/AnasLakhani/karorpati/issues",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server/dev.js",
+    "test": "node --test test/rules.test.js test/rooms.test.js",
+    "test:browser": "node --test test/online.test.js test/game.test.js",
+    "format": "prettier --write .",
+    "icons": "node tools/icons.js",
+    "shots": "node tools/shots.js",
+    "sync": "cap sync",
+    "android": "cap sync android && cap open android",
+    "ios": "cap sync ios && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor-community/text-to-speech": "9.0.1",
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/ios": "9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1",
+    "playwright": "1.63.0",
+    "prettier": "3.10.3"
+  }
+}
