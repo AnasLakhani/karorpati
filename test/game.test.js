@@ -109,6 +109,46 @@ const choose = async (p, kind, level) => {
   await p.click('#l' + level);
   await p.click('#ok');
 };
+/** One child opens a room as the rabbit, and another one types its number and comes in as the tiger. */
+const meet = async (a, b) => {
+  await a.click('#online');
+  await a.click('#make');
+  await choose(a, 'rabbit', 0);
+  await a.waitForSelector('#lobby');
+  const code = await a.evaluate(() => Net.room().code);
+  await b.click('#online');
+  await b.click('#enter');
+  for (const d of code) await b.click(`#dock [data-n="${d}"]`);
+  await b.click('#dock [data-done]');
+  await b.waitForSelector('#k-tiger');
+  ok(await b.isDisabled('#k-rabbit'), 'the rabbit is taken');
+  await choose(b, 'tiger', 1);
+  await a.waitForFunction(() => document.querySelectorAll('#lobby .seats img').length === 2);
+};
+const allowed = () => ['told', 'online'].forEach(k => localStorage.setItem('karo2.' + k, '1')); // a grown-up has switched online play on
+/** What the app puts into the page. */
+const phone = () => {
+  window.__app = { said: [], back: null, away: 0 };
+  window.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      TextToSpeech: { speak: o => (window.__app.said.push(o), new Promise(ok => setTimeout(ok, 30))), stop: async () => {} },
+      App: { addListener: (name, f) => name === 'backButton' && (window.__app.back = f), minimizeApp: async () => window.__app.away++ }
+    }
+  };
+};
+/** From now on https://localhost/ holds the game as in the app, which knows the address `home` of its website. */
+const pack = (context, website, home) =>
+  context.route('https://localhost/**', async route => {
+    const name = new URL(route.request().url()).pathname,
+      file = await route.fetch({ url: website + name }),
+      { 'content-security-policy': _, ...headers } = file.headers();
+    await route.fulfill({
+      status: file.status(),
+      headers,
+      body: name === '/js/site.js' ? (await file.text()).replace(/HOME = '.*'/, `HOME = '${home}'`) : await file.body()
+    });
+  });
 const solve = async p => {
   const [a, b] = (await p.textContent('#veil .sum')).match(/\d+/g).map(Number);
   for (const d of String(a * b)) await p.click(`#veil [data-n="${d}"]`);
@@ -156,23 +196,10 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
   test('a whole game on two devices through the room server', async t => {
     const w = await serve();
     t.after(w.close);
-    const allowed = () => ['told', 'online'].forEach(k => localStorage.setItem('karo2.' + k, '1')),
-      A = await open(t, w, { init: allowed }),
+    const A = await open(t, w, { init: allowed }),
       B = await open(t, w, { init: allowed, size: [844, 390] });
     for (const p of [A, B]) await connection(p.context(), { latency: [5, 40] });
-    await A.click('#online');
-    await A.click('#make');
-    await choose(A, 'rabbit', 0);
-    await A.waitForSelector('#lobby');
-    const code = await A.evaluate(() => Net.room().code);
-    await B.click('#online');
-    await B.click('#enter');
-    for (const d of code) await B.click(`#dock [data-n="${d}"]`);
-    await B.click('#dock [data-done]');
-    await B.waitForSelector('#k-tiger');
-    ok(await B.isDisabled('#k-rabbit'), 'the rabbit is taken');
-    await choose(B, 'tiger', 1);
-    await A.waitForFunction(() => document.querySelectorAll('#lobby .seats img').length === 2);
+    await meet(A, B);
     await A.click('#more');
     await B.waitForFunction(() => /Friend/.test(document.querySelector('#lobby').innerText));
     await A.click('#begin');
@@ -636,26 +663,10 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
     await clean(p);
   });
 
-  test('inside the phone app: the voice of the phone, the back button, online play', async t => {
+  test('inside the phone app: the voice of the phone and the back button', async t => {
     const w = await serve();
     t.after(w.close);
-    const p = await open(t, w, {
-      size: [412, 915],
-      init: () => {
-        // what the app puts into the page
-        window.__app = { said: [], back: null, away: 0 };
-        window.Capacitor = {
-          isNativePlatform: () => true,
-          Plugins: {
-            TextToSpeech: { speak: o => (window.__app.said.push(o), new Promise(ok => setTimeout(ok, 30))), stop: async () => {} },
-            App: {
-              addListener: (name, f) => name === 'backButton' && (window.__app.back = f),
-              minimizeApp: async () => window.__app.away++
-            }
-          }
-        };
-      }
-    });
+    const p = await open(t, w, { size: [412, 915], init: phone });
     const back = () => p.evaluate(() => window.__app.back());
     await back();
     assert.equal(await p.evaluate(() => window.__app.away), 1, 'back on the title leaves the app');
@@ -668,10 +679,44 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
     await p.click('#opts');
     await back();
     assert.equal(await p.$('#veil'), null, 'back closes the menu');
-    await p.evaluate(() => localStorage.setItem('karo2.online', '1'));
-    await p.click('#online');
-    await p.waitForSelector('#dock .say');
-    assert.match(await p.textContent('#dock .say'), /not switched on here/, 'an app without a web address has no rooms');
     await clean(p);
+  });
+
+  test('inside the phone app: in a room with a friend on the website', async t => {
+    const w = await serve(),
+      website = w.url.slice(0, -1);
+    t.after(w.close);
+    const context = await browser.newContext({
+      viewport: { width: 412, height: 915 },
+      hasTouch: true,
+      permissions: ['local-network-access'] // only here the website is on the same computer
+    });
+    t.after(() => context.close());
+    await context.addInitScript(phone);
+    await pack(context, website, website);
+    const A = await open(t, { url: 'https://localhost/' }, { context, init: allowed }),
+      B = await open(t, w, { init: allowed });
+    await meet(A, B);
+    await A.click('#begin');
+    await Promise.all([A, B].map(p => p.waitForFunction(() => document.body.dataset.s === 'game', null, { timeout: 15000 * PATIENCE })));
+    await Promise.all([A, B].map(p => p.evaluate(hurry)));
+    const seq = p => p.evaluate(() => Net.room().state.seq);
+    for (const end = Date.now() + 60000 * PATIENCE; Math.min(await seq(A), await seq(B)) < 12; await sleep(12)) {
+      ok(Date.now() < end, 'both play', [await seq(A), await seq(B)]);
+      await Promise.all([A, B].map(p => p.evaluate(tap)));
+    }
+    ok(A.errs.length && A.errs.every(e => e.startsWith(`asks a stranger: ${website}/api/room`)), 'the app asks only the website', A.errs);
+    A.errs.length = 0;
+    // an app without the address of a website has no rooms
+    await pack(context, website, '');
+    await A.reload();
+    await A.waitForFunction(() => document.body.dataset.s === 'title' && !document.getElementById('load'), null, {
+      timeout: 40000 * PATIENCE
+    });
+    await A.click('#online');
+    await A.waitForSelector('#dock .say');
+    assert.match(await A.textContent('#dock .say'), /not switched on here/);
+    await clean(A);
+    await clean(B);
   });
 });

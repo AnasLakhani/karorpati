@@ -33,13 +33,13 @@ export async function serve({ pages = {}, idle, handler = {}, rooms } = {}) {
     handle = createHandler({ rooms: rooms === null ? null : createRooms({ store, idle }), wrong: 1e9, opens: 1e9, ...handler });
   const seen = []; // every request to the rooms
   const server = createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
+    const url = new URL(req.url, `http://${req.headers.host}`);
     if (url.pathname === '/api/room') {
       let body = '';
       for await (const c of req) body += c;
-      const answer = await handle(
-        new Request(url, { method: req.method, headers: { 'x-real-ip': '1.1.1.1' }, body: req.method === 'POST' ? body : undefined })
-      );
+      const headers = { 'x-real-ip': '1.1.1.1' };
+      for (const h of ['origin', 'sec-fetch-site']) if (req.headers[h]) headers[h] = req.headers[h]; // who asks
+      const answer = await handle(new Request(url, { method: req.method, headers, body: req.method === 'POST' ? body : undefined }));
       const text = await answer.text();
       seen.push({
         method: req.method,
