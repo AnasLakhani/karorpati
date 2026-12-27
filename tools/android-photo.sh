@@ -208,13 +208,24 @@ try {
   console.log('Loading: ' + (await page.js(`bar.map(([width, seconds]) => width + ' % after ' + seconds + ' s').join(', ')`)));
   const missing = await page.js(`['App', 'TextToSpeech'].filter(p => !Capacitor.isPluginAvailable(p)).join(' and ')`);
   if (missing) throw new Error(`${missing} is missing in the app.`);
-  // where "Play" is, in dots of the screen; phones with an old web view have a strip at the top that does not belong to the page
-  const spot = await page.js(`(() => {
-    const { x, y, width, height } = document.getElementById('play').getBoundingClientRect();
-    return [x + width / 2, y + height / 2 + screen.height - innerHeight].map(n => Math.round(n * devicePixelRatio)).join(' ');
-  })()`);
-  writeFileSync('play.txt', spot);
-  console.log(`"Play" is at ${spot}.`);
+  // where a button is, in dots of the screen; phones with an old web view have a strip at the top that does not belong to the page
+  const spot = id =>
+    page.js(`(() => {
+      const { x, y, width, height } = document.getElementById('${id}').getBoundingClientRect();
+      return [x + width / 2, y + height / 2 + screen.height - innerHeight].map(n => Math.round(n * devicePixelRatio));
+    })()`);
+  // Like a finger, which "input tap" is not: that one would not leave before the app has noticed it.
+  const press = async ([x, y], seconds, slide = 0) => {
+    const finger = (down, way) => adb('emu', 'event', 'mouse', `${x}`, `${y + way}`, '0', down);
+    finger('1', 0);
+    for (let step = 1; slide && step <= 4; step++) finger('1', (slide * step) / 4);
+    await wait(seconds);
+    finger('0', slide);
+  };
+  const setup = `document.body.dataset.s === 'setup' && !!document.querySelector('#dock .back') && !!document.getElementById('n2')`;
+  const play = await spot('play');
+  writeFileSync('play.txt', play.join(' '));
+  console.log(`"Play" is at ${play.join(' ')}.`);
   await page.js(`window.felt = []; for (const what of ['pointerdown', 'pointerup', 'pointercancel', 'click'])
     addEventListener(what, e => felt.push([e.isTrusted ? what : what + ' made by the game', Math.round(performance.now())]), true)`);
   const pictures = await page.js(`new Promise(done => {
@@ -224,21 +235,19 @@ try {
   })`);
   console.log(`In 10 seconds the game drew ${pictures} pictures of ${await page.js('(c => c.width + " × " + c.height)(World.R.domElement)')} dots.`);
   for (let round = 1; round <= 8; round++) {
-    // Like a finger, which "input tap" is not: that one would not leave before the app has noticed it.
-    const finger = down => adb('emu', 'event', 'mouse', ...spot.split(' '), '0', down),
-      long = round % 3 === 0; // Android sends no click then
-    finger('1');
-    await wait(long ? 2 : 0.08);
-    finger('0');
-    await page.until(
-      `${round}. The screen after ${long ? 'a long press' : 'a tap'} on "Play"`,
-      90,
-      `document.body.dataset.s === 'setup' && !!document.querySelector('#dock .back')`
-    );
+    const long = round % 3 === 0; // Android sends no click then
+    await press(play, long ? 2 : 0.08);
+    await page.until(`${round}. The screen after ${long ? 'a long press' : 'a tap'} on "Play"`, 90, setup);
     console.log('   ' + (await page.js(noticed)));
     if (round === 8) {
       await wait(5);
       photo('photo-android-play.png');
+      // on the button for two children a finger slides a little, which must not count as scrolling
+      await press(await spot('n2'), 0.1, 24);
+      await page.until('The animals after a finger slid on "2"', 90, `!!document.getElementById('k-rabbit')`);
+      console.log('   ' + (await page.js(noticed)));
+      adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+      await page.until('The number of children after the back key', 90, setup);
     }
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
     await page.until(`${round}. The title after the back key`, 90, `document.body.dataset.s === 'title'`);
