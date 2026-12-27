@@ -218,10 +218,15 @@
   }
 
   /* ---------- setup: how many, who, how hard ---------- */
+  // A panel that fits on the screen needs no scrolling, and then a finger may slide a little on its buttons
+  const fit = new ResizeObserver(all => {
+    for (const s of new Set(all.map(e => e.target.closest('.sheet')))) s?.classList.toggle('fits', s.scrollHeight <= s.clientHeight + 1);
+  });
   function sheet(html, back) {
     clearDock();
     const s = el(`<section class="sheet say-in">${back ? '<button class="back" aria-label="Back">‹</button>' : ''}${html}</section>`);
     $('dock').append(s);
+    for (const e of [s, ...s.children]) fit.observe(e);
     if (back)
       s.querySelector('.back').onclick = () => {
         play('tap');

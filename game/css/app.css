@@ -539,6 +539,9 @@ body[data-s='mini'] #top {
   max-height: calc(100dvh - 40px - var(--st) - var(--sb));
   overflow-y: auto;
 }
+.sheet.fits {
+  touch-action: none;
+}
 .sheet h2 {
   margin-bottom: 14px;
 }

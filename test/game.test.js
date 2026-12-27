@@ -292,58 +292,42 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
     const w = await serve();
     t.after(w.close);
     const p = await open(t, w, { init: told });
-    const moments = [
-      'pick',
-      'job',
-      'shop',
-      'gift',
-      'nap',
-      'done',
-      'first question',
-      'hint',
-      'one right',
-      'three right',
-      'friend rolls',
-      'friend answers',
-      'friend was right'
-    ];
-    for (const m of moments) {
-      const from = await p.evaluate(m => {
-        const E = Engine,
-          mine = g => g.turn === 0,
-          quiz = (g, st) => g.phase === 'quiz' && g.quiz.st === st;
-        const is = {
-          pick: g => mine(g) && g.phase === 'pick',
-          job: g => mine(g) && g.phase === 'job',
-          shop: g => mine(g) && g.phase === 'shop',
-          gift: g => mine(g) && g.phase === 'gift',
-          nap: g => mine(g) && g.phase === 'nap',
-          done: g => mine(g) && g.phase === 'done',
-          'first question': g => mine(g) && quiz(g, 'ask') && g.quiz.n === 0,
-          hint: g => mine(g) && g.phase === 'quiz' && g.quiz.gone?.length,
-          'one right': g => mine(g) && quiz(g, 'right') && g.quiz.n === 1,
-          'three right': g => mine(g) && quiz(g, 'right') && g.quiz.n === 2,
-          'friend rolls': g => !mine(g) && g.phase === 'roll',
-          'friend answers': g => !mine(g) && quiz(g, 'ask'),
-          'friend was right': g => !mine(g) && quiz(g, 'right')
-        }[m];
-        for (let t = 0; t < 900; t++) {
-          let g = E.create([
-            { kind: 'rabbit', lvl: 0 },
-            { kind: 'tiger', bot: 1 }
-          ]);
-          for (let i = 0; i < 500 && g.phase !== 'over'; i++) {
-            if (is(g)) {
-              localStorage.setItem('karo2.save', JSON.stringify(g));
-              return g.seq;
-            }
-            g = E.act(g, m === 'hint' && mine(g) && g.phase === 'quiz' && g.quiz.hint ? { t: 'hint' } : E.bot(g)) || g;
-          }
+    const mine = g => g.turn === 0,
+      quiz = (g, st) => g.phase === 'quiz' && g.quiz.st === st;
+    const moments = {
+      pick: g => mine(g) && g.phase === 'pick',
+      job: g => mine(g) && g.phase === 'job',
+      shop: g => mine(g) && g.phase === 'shop',
+      gift: g => mine(g) && g.phase === 'gift',
+      nap: g => mine(g) && g.phase === 'nap',
+      done: g => mine(g) && g.phase === 'done',
+      'first question': g => mine(g) && quiz(g, 'ask') && g.quiz.n === 0,
+      hint: g => mine(g) && g.phase === 'quiz' && g.quiz.gone?.length,
+      'one right': g => mine(g) && quiz(g, 'right') && g.quiz.n === 1,
+      'three right': g => mine(g) && quiz(g, 'right') && g.quiz.n === 2,
+      'friend rolls': g => !mine(g) && g.phase === 'roll',
+      'friend answers': g => !mine(g) && quiz(g, 'ask'),
+      'friend was right': g => !mine(g) && quiz(g, 'right')
+    };
+    const find = m => {
+      for (let t = 0; t < 900; t++) {
+        let g = E.create([
+          { kind: 'rabbit', lvl: 0 },
+          { kind: 'tiger', bot: 1 }
+        ]);
+        for (let i = 0; i < 500 && g.phase !== 'over'; i++) {
+          if (moments[m](g)) return g;
+          g = E.act(g, m === 'hint' && mine(g) && g.phase === 'quiz' && g.quiz.hint ? { t: 'hint' } : E.bot(g)) || g;
         }
-        return 0;
-      }, m);
-      ok(from, 'found such a moment: ' + m);
-      await p.reload();
+      }
+      assert.fail('there is no such moment: ' + m);
+    };
+    for (const m in moments) {
+      const g = find(m),
+        from = g.seq;
+      await p.goto(w.url + 'credits.html'); // away from the last game, which would go on and save itself
+      await p.evaluate(g => localStorage.setItem('karo2.save', g), JSON.stringify(g));
+      await p.goto(w.url);
       await p.waitForFunction(() => document.body.dataset.s === 'title' && !document.getElementById('load'), null, {
         timeout: 40000 * PATIENCE
       });
@@ -612,6 +596,23 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
     await sleep(900);
     await p.evaluate(at => finger('up', 21, ...at, 'play'), at);
     await p.waitForFunction(() => document.body.dataset.s === 'setup');
+
+    // a panel that fits does not scroll, so that a finger may slide on its buttons
+    const [x, y] = await p.evaluate(() => {
+        const r = document.getElementById('n2').getBoundingClientRect();
+        return [r.x + r.width / 2, r.y + r.height / 2];
+      }),
+      hand = await p.context().newCDPSession(p),
+      touch = (type, ...touchPoints) => hand.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await touch('touchStart', { x, y });
+    for (const way of [8, 16, 24]) await touch('touchMove', { x: x + 4, y: y + way });
+    await touch('touchEnd');
+    await p.waitForSelector('#k-rabbit');
+    await p.setViewportSize({ width: 390, height: 240 });
+    await p.waitForFunction(() => {
+      const s = document.querySelector('.sheet');
+      return s.scrollHeight > s.clientHeight + 1 && getComputedStyle(s).touchAction === 'auto';
+    });
     await clean(p);
   });
 
