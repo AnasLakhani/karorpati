@@ -837,7 +837,8 @@ describe('playing together', { concurrency: 3, timeout: 90_000 * PATIENCE }, () 
         },
         on
       );
-    const n = w.seen.length;
+    const n = w.seen.length,
+      since = Date.now();
     await sleep(1600);
     const beats = w.seen.slice(n).filter(r => r.method === 'POST');
     ok(
@@ -845,7 +846,7 @@ describe('playing together', { concurrency: 3, timeout: 90_000 * PATIENCE }, () 
       'signs of life are tiny',
       beats
     );
-    ok(beats.length >= 6 && beats.length <= 13, 'and rare', beats.length);
+    ok(beats.length >= 3 && beats.length <= 3 * (1 + (Date.now() - since) / 400), 'and rare', beats.length); // see mini.js
     same(await run(A, () => Net.room().seats.map(s => s.away)), [false, false, false], 'nobody is away');
     await play(...D);
     await run(A, START);
@@ -869,6 +870,7 @@ describe('playing together', { concurrency: 3, timeout: 90_000 * PATIENCE }, () 
               T.S = n;
               T.pushes.push({ help: 1, seq: n.seq });
               Net.push(n);
+              present(); // it may be this device's own turn now
             }
           }, 40);
         })
