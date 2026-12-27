@@ -418,6 +418,13 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
       }),
       /cannot show 3D/
     );
+    assert.match(
+      await said(null, () => {
+        const can = CSS.supports.bind(CSS);
+        CSS.supports = (...a) => !/has/.test(a[0]) && can(...a);
+      }),
+      /need a newer browser/
+    );
   });
 
   test('large letters, the pause button, and a phone that takes the 3D memory away', async t => {

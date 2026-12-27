@@ -18,7 +18,9 @@
       'app'
     ],
     bar = document.querySelector('#bar i'),
-    msg = document.getElementById('msg');
+    msg = document.getElementById('msg'),
+    // everything that the game needs is there since 2022; on a phone that never gets an update, the toys would be unpacked for ever
+    able = window.CSS && CSS.supports('selector(:has(a))') && CSS.supports('height', '1dvh') && [].at && Object.hasOwn;
   let n = 0;
   const add = src =>
     new Promise((ok, no) => {
@@ -32,7 +34,11 @@
       s.onerror = () => no(new Error(src));
       document.head.append(s);
     });
-  Promise.all(['lib/three.min.js', ...own.map(f => `js/${f}.js`)].map(add)).catch(() => {
-    msg.textContent = 'The toys did not arrive. Please check the internet and open the page again.';
-  });
+  if (able)
+    Promise.all(['lib/three.min.js', ...own.map(f => `js/${f}.js`)].map(add)).catch(() => {
+      msg.textContent = 'The toys did not arrive. Please check the internet and open the page again.';
+    });
+  else
+    msg.textContent =
+      'The toys need a newer browser. Please update this device, then open the game again. On Android, update “Chrome” and “Android System WebView” in the Play Store.';
 }

@@ -711,9 +711,10 @@ describe('playing together', { concurrency: 3, timeout: 90_000 * PATIENCE }, () 
     await play(A);
     await until(A, () => T.pushes.length > 3, 0, 'the others play on');
     await pause(A);
-    await until(A, () => Net.room().state?.seq === T.S.seq, 0, 'everything has arrived');
+    const seq = await run(A, () => T.S.seq);
+    for (let i = 0; i < 100 * PATIENCE && w.room(code).s.seq !== seq; i++) await sleep(20);
+    same(w.room(code).s.seq, seq, 'everything has arrived in the room');
     same(await run(A, () => [T.pushes.filter(p => p.lost), T.troubles]), [[], []], 'and no move is refused');
-    same(w.room(code).s.seq, await run(A, () => T.S.seq), 'also in the room');
     await quietPages(A);
   });
   test('a forgotten page stops asking until somebody touches it', async t => {

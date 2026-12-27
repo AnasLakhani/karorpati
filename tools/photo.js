@@ -1,6 +1,7 @@
 // photo.js: looks at a photo of a simulated phone, for android-photo.sh and ios-photo.sh. Needs nothing but Node.
 //   node tools/photo.js photo.png          how much of it has one and the same colour, in percent. Empty, loading and error screens
 //                                          have 90 and more, the toy town about 20
+//   node tools/photo.js photo.png --like other.png   how much of it looks the same as on another photo, in percent
 //   node tools/photo.js photo.png --show   a small copy for the log: paste it into the address bar of a browser to see it
 import { readFileSync } from 'node:fs';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
@@ -60,6 +61,16 @@ function plain({ w, h, at }) {
   return Math.round((100 * Math.max(...counts)) / counts.reduce((a, b) => a + b));
 }
 
+/** The animals move a little, so two photos of the same screen are never quite the same. */
+function alike(one, other) {
+  if (one.w !== other.w || one.h !== other.h) return 0;
+  let same = 0,
+    all = 0;
+  for (let y = 0; y < one.h; y += 4)
+    for (let x = 0; x < one.w; x += 4, all++) if ([0, 1, 2].every(c => Math.abs(one.at(x, y, c) - other.at(x, y, c)) < 24)) same++;
+  return Math.round((100 * same) / all);
+}
+
 /** The same photo, 240 dots wide and with fewer colours, as an address that every browser can show. */
 function small({ w, h, at }) {
   const W = 240,
@@ -87,6 +98,6 @@ function small({ w, h, at }) {
   return 'data:image/png;base64,' + Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), ...png]).toString('base64');
 }
 
-const [name, show] = process.argv.slice(2),
+const [name, what, other] = process.argv.slice(2),
   photo = open(name);
-console.log(show ? small(photo) : plain(photo));
+console.log(what === '--show' ? small(photo) : what === '--like' ? alike(photo, open(other)) : plain(photo));
