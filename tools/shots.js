@@ -142,7 +142,7 @@ async function photo(s, f, scene) {
     await new Promise(ok => setTimeout(ok, 200));
     World.R.setPixelRatio(dpr);
     World.R.setSize(World.W, World.H, false);
-    World.frame(0.001);
+    World.frame(0);
   }, dpr);
   await sleep(150);
   const shot = await p.screenshot({ type: 'png' });

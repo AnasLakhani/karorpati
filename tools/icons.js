@@ -114,7 +114,7 @@ async function town(width, height) {
     await new Promise(ok => setTimeout(ok, 300));
     World.R.setPixelRatio(2);
     World.R.setSize(World.W, World.H, false);
-    World.frame(0.001);
+    World.frame(0);
   });
   const shot = await page.screenshot({ type: 'png' });
   await page.context().close();

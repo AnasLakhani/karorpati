@@ -238,19 +238,24 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
     };
     const sees = (what, label) =>
       p.waitForFunction(what, null, { timeout: 15000 * PATIENCE }).catch(async () => assert.fail(`${label}: ${await p.innerText('body')}`));
+    await p.evaluate(() => {
+      const said = (window.__said = []); // everything that the show says, also what is there only for a moment
+      new MutationObserver(() => {
+        const now = document.querySelector('#show .says')?.textContent;
+        if (now && now !== said.at(-1)) said.push(now);
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
     await send();
     await sees(() => document.querySelector('#show .ans'), 'the first question');
     await send('yes');
     await sees(() => document.querySelector('#show .deal'), 'the friend may go on or stop');
     await send('more', 'yes');
     await sees(
-      () => /Now for 6|right/i.test(document.querySelector('#show .says').innerText) || !document.querySelector('#show .deal'),
-      'the second answer'
-    );
-    await sees(
       () => document.querySelector('#show .deal') && /10/.test(document.querySelector('#show h2').innerText),
       'six coins, or on for ten'
     );
+    const said = await p.evaluate(() => window.__said);
+    ok(said.filter(t => /right/i.test(t)).length === 2, 'both answers were shown', said);
     await send('more', 'no', 'next');
     await sees(() => document.querySelector('#roll') || document.querySelector('#dock .say button'), 'it is my turn');
     await clean(p);
@@ -425,6 +430,64 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
       }),
       /need a newer browser/
     );
+  });
+
+  test('slow devices get lighter pictures, and fast ones keep the sharp ones', async t => {
+    const w = await serve();
+    t.after(w.close);
+    // a clock of our own, for which every picture takes as long as we say: at first, while the game is loading, and later
+    const clock = ([first, later]) => {
+      let now = 0,
+        list = [];
+      performance.now = () => now;
+      const read = WebGL2RenderingContext.prototype.readPixels;
+      WebGL2RenderingContext.prototype.readPixels = function (...a) {
+        now += first; // the game waits here for a picture
+        return read.apply(this, a);
+      };
+      window.__ms = later;
+      window.__dots = []; // for each dot of the page, before every picture
+      window.requestAnimationFrame = f => {
+        if (list.push(f) > 1) return;
+        setTimeout(() => {
+          const all = list;
+          list = [];
+          now += window.__ms;
+          if (typeof World === 'object') window.__dots.push(+World.R.getPixelRatio().toFixed(2));
+          all.forEach(f => f(now));
+        }, 0);
+      };
+    };
+    const device = async (...ms) => {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+      t.after(() => context.close());
+      await context.addInitScript(clock, ms);
+      return open(t, w, { context });
+    };
+    /** With pictures that take this long the sharpness goes through exactly these steps, and then stays. */
+    const steps = async (p, ms, ...dots) => {
+      await p.evaluate(ms => {
+        window.__ms = ms;
+        window.__dots.length = 0;
+      }, ms);
+      await p.waitForFunction(() => window.__dots.length > 250, null, { timeout: 20000 * PATIENCE });
+      assert.deepEqual(await p.evaluate(() => window.__dots.filter((d, i, a) => d !== a[i - 1])), dots, `${ms} ms for each picture`);
+    };
+    const fast = await device(16, 16);
+    await steps(fast, 16, 2);
+    await steps(fast, 33, 2); // a phone that saves its battery draws 30 pictures in a second
+    await steps(fast, 50, 2, 1.65, 1.3, 1); // a phone that gets warm
+    await steps(fast, 300, 1, 0.7);
+    await steps(fast, 16, 0.7); // does not go back and forth
+    await clean(fast);
+    const busy = await device(300, 16); // very slow, but only because it had a lot to do while the game was loading
+    ok((await busy.evaluate(() => window.__dots)).includes(0.7), 'less sharp at first');
+    await steps(busy, 16, 2);
+    await steps(busy, 300, 2, 1, 0.7);
+    await clean(busy);
+    const weak = await device(300, 300);
+    await steps(weak, 300, 0.7);
+    await clean(weak);
   });
 
   test('large letters, the pause button, and a phone that takes the 3D memory away', async t => {

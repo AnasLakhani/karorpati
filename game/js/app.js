@@ -1856,8 +1856,9 @@
     ].map(j => (typeof j === 'string' ? () => pic(j) : j));
     for (let i = 0; i < jobs.length; i++) {
       jobs[i]();
-      if (i % 4 === 0) await show(0.1 + (0.9 * i) / jobs.length);
+      if (i % 4 === 0) await show(0.1 + (0.7 * i) / jobs.length);
     }
+    await show(0.85);
     World.run();
     title();
     await (document.fonts?.ready ?? 0);

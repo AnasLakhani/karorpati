@@ -19,7 +19,8 @@ const World = (() => {
     env,
     W = 1,
     H = 1,
-    dpr = 1;
+    dpr = 1, // dots of the canvas for each dot of the page
+    sharp = 9; // as many as this device can draw in time
   function room() {
     // soft studio the shiny toys reflect
     const s = new T.Scene();
@@ -1127,7 +1128,7 @@ const World = (() => {
       o.scale.copy(keep[2]);
       par?.add(o);
     }
-    if (!redraw) {
+    if (running && !redraw) {
       redraw = true;
       queueMicrotask(() => {
         redraw = false;
@@ -1187,8 +1188,7 @@ const World = (() => {
   /* ---------- one frame ---------- */
   let dirty = 3,
     beat = 0,
-    slow = 0,
-    count = 0,
+    running = false,
     weak = false; // weak: a slow device, where shadows follow less often
   function frame(dt, blind) {
     // blind: move everything on without drawing (tests)
@@ -1227,10 +1227,16 @@ const World = (() => {
     }
   }
   function run() {
-    // draws while the page is visible: smoothly while something happens, at half the rate while the town waits, and less sharply on slow devices
+    // draws while the page is visible: smoothly while something happens, and at half the rate while the town only waits
     let last = 0,
       raf = 0,
-      lost = 0;
+      lost = 0,
+      drew = false,
+      cost = 16, // how long a picture takes lately, in milliseconds
+      count = 0,
+      slow = 0,
+      sum = 0,
+      guess = false; // the sharpness was only estimated while the game was loading
     const step = t => {
       requestAnimationFrame(step);
       const pause = document.getElementById('veil'), // the menu is open: time stands still, and only a new size is drawn
@@ -1239,26 +1245,64 @@ const World = (() => {
       else if (!document.hidden && t - (lost ||= t) > 5000) return location.reload(); // it does not come back: start again, the game is saved
       if (document.hidden || blank || (pause && !dirty)) {
         last = raf = 0;
+        drew = false;
         return;
       }
-      const gap = raf ? t - raf : 16;
-      raf = t;
-      if (gap > 34 && gap < 400) slow++;
-      if (++count === 60) {
-        if (slow > 30) {
-          if (dpr > 1) {
-            dpr = Math.max(1, dpr - 0.35);
-            size(true);
-          } else weak = true;
+      if (drew && raf) {
+        const ms = t - raf;
+        cost += (ms - cost) / 4;
+        sum += ms;
+        if (ms > 40) slow++;
+        if (++count === 60 || (count > 4 && sum > 2000)) {
+          if (slow > count / 2) relieve(sum / count);
+          else if (guess && sum < count * 25) relieve(0); // a fast device, which only had a lot to do while it was loading
+          guess = false;
+          count = slow = sum = 0;
         }
-        count = slow = 0;
       }
-      const dt = last ? (t - last) / 1000 : 0.016;
-      if (last && dt < (cur || tweens.size || over.any || dirty ? 0.0125 : 0.028)) return;
+      raf = t;
+      drew = false;
+      const dt = last ? (t - last) / 1000 : 0.016,
+        busy = cur || tweens.size || over.any;
+      // a slow device gets a rest between two pictures of the waiting town, so that it feels every finger
+      if (last && !dirty && dt < (busy ? 0.0125 : cost > 50 ? Math.min(0.4, cost * 0.0016) : 0.028)) return;
       last = t;
+      drew = true;
       frame(pause ? 1e-4 : Math.min(0.1, dt));
     };
+    running = true;
+    size();
+    // still behind the loading screen: the first picture prepares everything, the second one shows how fast this device is
+    const dot = new Uint8Array(4),
+      time = () => {
+        const from = performance.now();
+        frame(0);
+        const gl = R.getContext();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); // waits until the picture is finished
+        return performance.now() - from;
+      };
+    time();
+    for (let i = 0; i < 2; i++) {
+      const ms = time();
+      if (ms > 90) {
+        guess = true;
+        relieve(ms);
+      }
+    }
     requestAnimationFrame(step);
+  }
+  function relieve(ms) {
+    // a picture takes this long, which is too long: less sharp ones, then shadows that follow less often, and on the slowest
+    // devices even less sharp ones. 0 takes all of that back
+    if (!ms) {
+      sharp = 9;
+      weak = false;
+    } else if (dpr > 1) sharp = Math.max(1, dpr - (ms > 90 ? 1 : 0.35));
+    else {
+      weak = true;
+      if (ms > 90) sharp = 0.7;
+    }
+    size();
   }
 
   /* ---------- in front of everything: dice, confetti and the hanging sign ---------- */
@@ -1759,6 +1803,8 @@ const World = (() => {
     buildTown();
     buildOver();
     size();
+    R.setPixelRatio(1);
+    R.setSize(256, 256, false); // large enough for the small photos, which come first; run() makes it as large as the screen
     addEventListener('resize', () => size());
     document.addEventListener('visibilitychange', () => (dirty = 3));
     canvas.addEventListener('webglcontextrestored', () => {
@@ -1766,14 +1812,14 @@ const World = (() => {
       dirty = 3;
     });
   }
-  function size(keep) {
+  function size() {
     W = innerWidth;
     H = innerHeight;
     if (over.cam) {
       over.cam.aspect = W / H;
       over.cam.updateProjectionMatrix();
     }
-    if (!keep) dpr = Math.min(devicePixelRatio || 1, W < 700 ? 2 : 1.75);
+    dpr = Math.min(devicePixelRatio || 1, W < 700 ? 2 : 1.75, sharp);
     R.setPixelRatio(dpr);
     R.setSize(W, H, false);
     dirty = 3;
