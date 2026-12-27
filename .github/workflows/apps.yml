@@ -56,7 +56,29 @@ jobs:
             android/app/build/reports
   iphone:
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx cap sync ios
+      - name: Build for real devices, but without a signature
+        run: >-
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release
+          -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+  iphone-start:
+    name: start on a simulated ${{ matrix.device }}
+    # In private repositories a Mac costs ten times as much as other machines, so there this runs only when somebody starts it by hand.
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    runs-on: xcode-27
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -69,16 +91,11 @@ jobs:
         run: >-
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug
           -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGN_IDENTITY=- build
-      - name: Start it on a simulated iPhone and iPad
-        run: bash tools/ios-photo.sh
-        timeout-minutes: 35
-      - name: Build for real devices, but without a signature
-        if: ${{ !cancelled() }}
-        run: >-
-          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release
-          -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Start it
+        run: bash tools/ios-photo.sh ${{ matrix.device }}
+        timeout-minutes: 25
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: iphone-photo
+          name: photo-${{ matrix.device }}
           path: photo-*
