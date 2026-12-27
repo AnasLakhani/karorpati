@@ -435,18 +435,29 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
   test('slow devices get lighter pictures, and fast ones keep the sharp ones', async t => {
     const w = await serve();
     t.after(w.close);
-    // a clock of our own, for which every picture takes as long as we say: at first, while the game is loading, and later
-    const clock = ([first, later]) => {
+    // a clock of our own, for which every picture takes as long as we say: at first, while the game is loading, and later. Then either
+    // the whole device is that slow, or only its graphics chip, which works on its own
+    const clock = ([first, later, chip = 0]) => {
       let now = 0,
+        free = 0, // when the chip will have finished all pictures
         list = [];
+      const gl = WebGL2RenderingContext.prototype,
+        read = gl.readPixels;
       performance.now = () => now;
-      const read = WebGL2RenderingContext.prototype.readPixels;
-      WebGL2RenderingContext.prototype.readPixels = function (...a) {
+      gl.readPixels = function (...a) {
         now += first; // the game waits here for a picture
         return read.apply(this, a);
       };
+      gl.fenceSync = () => {
+        free = Math.max(now, free) + chip;
+        window.__wait.push(free - now);
+        return { free };
+      };
+      gl.getSyncParameter = sign => (sign.free > now ? gl.UNSIGNALED : gl.SIGNALED);
+      gl.deleteSync = () => {};
       window.__ms = later;
-      window.__dots = []; // for each dot of the page, before every picture
+      window.__wait = []; // for every picture: how long until it is finished
+      window.__dots = []; // for each dot of the page, whenever a picture could be drawn
       window.requestAnimationFrame = f => {
         if (list.push(f) > 1) return;
         setTimeout(() => {
@@ -468,9 +479,9 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
     const steps = async (p, ms, ...dots) => {
       await p.evaluate(ms => {
         window.__ms = ms;
-        window.__dots.length = 0;
+        window.__dots.length = window.__wait.length = 0;
       }, ms);
-      await p.waitForFunction(() => window.__dots.length > 250, null, { timeout: 20000 * PATIENCE });
+      await p.waitForFunction(() => window.__dots.length > 250 && window.__wait.length > 30, null, { timeout: 20000 * PATIENCE });
       assert.deepEqual(await p.evaluate(() => window.__dots.filter((d, i, a) => d !== a[i - 1])), dots, `${ms} ms for each picture`);
     };
     const fast = await device(16, 16);
@@ -488,6 +499,18 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
     const weak = await device(300, 300);
     await steps(weak, 300, 0.7);
     await clean(weak);
+    // the chip draws one picture after the other, and never lets others wait, or a finger would have to wait for all of them
+    const chip = await device(16, 16, 300);
+    await steps(chip, 16, 2, 1, 0.7);
+    assert.deepEqual(await chip.evaluate(() => window.__wait.slice(-10)), Array(10).fill(300), 'one picture at a time');
+    await clean(chip);
+    // but a chip that is only a little slower than the page always has something to do
+    const good = await device(16, 16, 25);
+    await good.evaluate(() => void World.tween(1000, () => {})); // something moves
+    await steps(good, 16, 2);
+    const [pictures, times] = await good.evaluate(() => [window.__wait.length, window.__dots.length]);
+    ok(pictures > times * 0.6, `${pictures} pictures in ${times} times`);
+    await clean(good);
   });
 
   test('large letters, the pause button, and a phone that takes the 3D memory away', async t => {

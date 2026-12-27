@@ -1228,47 +1228,57 @@ const World = (() => {
   }
   function run() {
     // draws while the page is visible: smoothly while something happens, and at half the rate while the town only waits
+    const gl = R.getContext(),
+      queue = []; // pictures that the graphics chip has not finished yet
     let last = 0,
-      raf = 0,
+      done = 0,
       lost = 0,
-      drew = false,
       cost = 16, // how long a picture takes lately, in milliseconds
       count = 0,
       slow = 0,
       sum = 0,
       guess = false; // the sharpness was only estimated while the game was loading
+    const took = ms => {
+      cost += (Math.min(ms, cost * 3) - cost) / 4;
+      sum += ms;
+      if (ms > 40) slow++;
+      if (++count === 60 || (count > 4 && sum > 2000)) {
+        if (slow > count / 2) relieve(sum / count);
+        else if (guess && sum < count * 25) relieve(0); // a fast device, which only had a lot to do while it was loading
+        guess = false;
+        count = slow = sum = 0;
+      }
+    };
     const step = t => {
       requestAnimationFrame(step);
       const pause = document.getElementById('veil'), // the menu is open: time stands still, and only a new size is drawn
-        blank = R.getContext().isContextLost(); // phones take the 3D memory away from apps that wait in the background
+        blank = gl.isContextLost(); // phones take the 3D memory away from apps that wait in the background
       if (!blank) lost = 0;
       else if (!document.hidden && t - (lost ||= t) > 5000) return location.reload(); // it does not come back: start again, the game is saved
       if (document.hidden || blank || (pause && !dirty)) {
-        last = raf = 0;
-        drew = false;
+        last = queue.length = 0;
         return;
       }
-      if (drew && raf) {
-        const ms = t - raf;
-        cost += (ms - cost) / 4;
-        sum += ms;
-        if (ms > 40) slow++;
-        if (++count === 60 || (count > 4 && sum > 2000)) {
-          if (slow > count / 2) relieve(sum / count);
-          else if (guess && sum < count * 25) relieve(0); // a fast device, which only had a lot to do while it was loading
-          guess = false;
-          count = slow = sum = 0;
-        }
+      while (queue.length) {
+        const pic = queue[0],
+          wait = pic.sign && t - pic.from < 3000 && gl.getSyncParameter(pic.sign, gl.SYNC_STATUS) !== gl.SIGNALED;
+        if (wait || !pic.seen) pic.seen = t;
+        if (wait) break;
+        gl.deleteSync?.(pic.sign);
+        took(pic.seen - Math.max(pic.from, done));
+        done = t;
+        queue.shift();
       }
-      raf = t;
-      drew = false;
+      // a slow device gets one picture at a time, and a rest between two pictures of the waiting town. Otherwise they would queue up,
+      // and the screen would answer a finger only much later
+      if (queue.length > (cost > 50 ? 0 : 1)) return;
       const dt = last ? (t - last) / 1000 : 0.016,
         busy = cur || tweens.size || over.any;
-      // a slow device gets a rest between two pictures of the waiting town, so that it feels every finger
-      if (last && !dirty && dt < (busy ? 0.0125 : cost > 50 ? Math.min(0.4, cost * 0.0016) : 0.028)) return;
+      if (last && !dirty && dt < (busy ? 0.0125 : cost > 50 ? Math.min(1, cost * 0.002) : 0.028)) return;
       last = t;
-      drew = true;
       frame(pause ? 1e-4 : Math.min(0.1, dt));
+      queue.push({ from: t, sign: gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) });
+      gl.flush();
     };
     running = true;
     size();
@@ -1277,16 +1287,15 @@ const World = (() => {
       time = () => {
         const from = performance.now();
         frame(0);
-        const gl = R.getContext();
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); // waits until the picture is finished
         return performance.now() - from;
       };
     time();
     for (let i = 0; i < 2; i++) {
-      const ms = time();
-      if (ms > 90) {
+      cost = time();
+      if (cost > 90) {
         guess = true;
-        relieve(ms);
+        relieve(cost);
       }
     }
     requestAnimationFrame(step);
