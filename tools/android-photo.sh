@@ -2,6 +2,7 @@
 # Starts the finished app on a simulated Android phone without internet and uses it for a moment: the title has to appear, a finger on
 # "Play" has to open the next screen, and the back key of the phone has to lead back, again and again. Then the same for the smaller
 # version that the store gets. Keeps photos. Made for GitHub's Linux machines; needs Node.
+# "android-photo.sh 36" takes Android 16, "android-photo.sh 37.2" a late Android 17.
 set -euo pipefail
 app=com.karorpati.toytown
 apks=android/app/build/outputs/apk
@@ -22,23 +23,17 @@ sudo udevadm trigger --name-match=kvm
 sudo udevadm settle
 [ -w /dev/kvm ] || sudo chmod 666 /dev/kvm
 
-# the newest Android that can be had
 (yes || true) | sdkmanager --licenses > /dev/null
 sdkmanager --install emulator > /dev/null
-for version in 37.2 37.0 36; do
-  image="system-images;android-$version;google_apis;x86_64"
-  sdkmanager --install "$image" > /dev/null || true
-  [ -d "$sdk/system-images/android-$version/google_apis/x86_64" ] && break
-  image=
-done
-[ -n "$image" ] || fail 'There is no Android to simulate.'
+image="system-images;android-${1:-36};google_apis;x86_64"
 echo "Android: $image"
+sdkmanager --install "$image" > /dev/null
 for device in pixel_7 pixel; do
   echo no | avdmanager create avd --force --name phone --package "$image" --device "$device" && break
 done
 printf 'hw.cpu.ncore=4\nhw.ramSize=4096\ndisk.dataPartition.size=3G\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
 
-emulator -avd phone -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim > emulator.log 2>&1 &
+emulator -avd phone -no-window -gpu software -no-snapshot -noaudio -no-boot-anim > emulator.log 2>&1 &
 phone=$!
 trap 'kill "$phone" 2> /dev/null || true' EXIT
 for i in $(seq 1 200); do
@@ -49,7 +44,14 @@ for i in $(seq 1 200); do
   fi
   sleep 3
 done
+# at first the phone is very busy with itself
+for i in $(seq 1 40); do
+  timeout 20 adb shell dumpsys window 2> /dev/null | grep -q 'mCurrentFocus.*auncher' && break
+  sleep 3
+done
+sleep 10
 echo "The phone was ready after $SECONDS seconds."
+grep -iE 'gpu|render|vulkan' emulator.log | head -n 8 || true
 
 # unlocked, always awake, without internet, and without messages of the system in front of the game
 adb shell 'input keyevent 82; svc power stayon true; settings put system screen_off_timeout 3600000
@@ -120,7 +122,15 @@ async function look() {
 
 let page;
 try {
-  console.log(adb('shell', 'am', 'start', '-n', app + '/.MainActivity'));
+  for (let tries = 1; ; tries++)
+    try {
+      console.log(adb('shell', 'am', 'start', '-n', app + '/.MainActivity'));
+      break;
+    } catch (e) {
+      if (tries === 4) throw e;
+      console.log(e.message.split('\n')[0]); // a simulated phone sometimes falls over, all by itself, and gets up again
+      await wait(30);
+    }
   page = await look();
   console.log(await page.js('navigator.userAgent + (navigator.onLine ? ", online" : ", offline")'));
   await page.until('The title', 480, `document.body?.dataset.s === 'title' && !document.getElementById('load')`);
@@ -149,7 +159,7 @@ try {
   process.exitCode = 1;
   console.log('::error::' + e.message.split('\n')[0]);
   console.log('On the screen: ' + (await page?.js('document.body.innerText', 20).catch(() => 'no answer')));
-  for (const question of ['dumpsys window | grep -E "mCurrentFocus|mFocusedApp"', 'top -b -n 1 -m 12'])
+  for (const question of ['dumpsys window | grep -E "mCurrentFocus|mFocusedApp"', 'top -b -n 1 -m 12', 'logcat -d -b crash | tail -n 60'])
     try {
       console.log(adb('shell', question));
     } catch (problem) {
@@ -157,7 +167,7 @@ try {
     }
   for (const error of page?.errors ?? []) console.log(error);
   const log = adb('logcat', '-d').split('\n');
-  console.log(log.filter(l => /capacitor|chromium|AndroidRuntime|karorpati|ANR|not responding/i.test(l)).slice(-80).join('\n'));
+  console.log(log.filter(l => /capacitor|chromium|AndroidRuntime|karorpati|ANR|not responding|watchdog|fatal|>>> /i.test(l)).slice(-80).join('\n'));
 }
 photo('photo-android.png');
 process.exit();

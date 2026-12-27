@@ -535,6 +535,7 @@ body[data-s='mini'] #top {
   padding: 18px 16px 20px;
   text-align: center;
   max-height: calc(100vh - 40px);
+  max-height: calc(100vh - 40px - var(--st) - var(--sb));
   max-height: calc(100dvh - 40px - var(--st) - var(--sb));
   overflow-y: auto;
 }
@@ -1099,6 +1100,7 @@ body:has(#helper) .foot .line {
   .sheet {
     padding: 12px 14px 14px;
     max-height: calc(100vh - 26px);
+    max-height: calc(100vh - 26px - var(--sb));
     max-height: calc(100dvh - 26px - var(--sb));
   }
   .sheet h2 {
@@ -1213,6 +1215,7 @@ body:has(#helper) .foot .line {
   #veil .sheet {
     width: min(700px, 100%);
     max-height: calc(100vh - 24px);
+    max-height: calc(100vh - 24px - var(--sb));
     max-height: calc(100dvh - 24px - var(--sb));
   }
   .opts {
@@ -1376,6 +1379,7 @@ body:has(#helper) .foot .line {
   .sheet {
     padding: 8px 14px 10px;
     max-height: calc(100vh - 20px);
+    max-height: calc(100vh - 20px - var(--sb));
     max-height: calc(100dvh - 20px - var(--sb));
   }
   #dock:has(.sheet) {

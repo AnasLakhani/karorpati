@@ -46,24 +46,43 @@ jobs:
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/bundle/release/app-release.aab
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
-      - name: Make room for the simulated phone
-        run: sudo rm -rf /usr/local/lib/android/sdk/ndk /usr/share/dotnet /opt/hostedtoolcache/CodeQL && df -h /
-      - name: Play it on a simulated phone
-        run: bash tools/android-photo.sh
-        timeout-minutes: 35
       - name: Look for mistakes
-        if: ${{ !cancelled() }}
         run: ./gradlew --no-daemon :app:lintDebug
         working-directory: android
+  android-start:
+    name: start on a simulated phone with Android ${{ matrix.android }}
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: 16, image: '36' }
+          - { android: 17, image: '37.2' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: android
+          path: android/app/build/outputs
+      - name: Make room
+        run: sudo rm -rf /usr/local/lib/android/sdk/ndk /usr/share/dotnet /opt/hostedtoolcache/CodeQL && df -h /
+      - name: Play
+        run: bash tools/android-photo.sh ${{ matrix.image }}
+        timeout-minutes: 35
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: android-photo
+          name: photo-android-${{ matrix.android }}
           path: |
             photo-*
             emulator.log
-            android/app/build/reports
   iphone:
     runs-on: xcode-27
     timeout-minutes: 25

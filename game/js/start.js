@@ -19,8 +19,8 @@
     ],
     bar = document.querySelector('#bar i'),
     msg = document.getElementById('msg'),
-    // everything that the game needs is there since 2022; on a phone that never gets an update, the toys would be unpacked for ever
-    able = window.CSS && CSS.supports('selector(:has(a))') && CSS.supports('height', '1dvh') && [].at && Object.hasOwn;
+    // the newest thing that the game needs came in 2022; on a phone that never gets an update, the toys would be unpacked for ever
+    able = window.CSS && CSS.supports('selector(:has(a))');
   let n = 0;
   const add = src =>
     new Promise((ok, no) => {
