@@ -177,11 +177,19 @@ describe('playing together', { concurrency: 3, timeout: 90_000 * PATIENCE }, () 
     }
     await until(D[0], k => T.room.seats.length === k, kids, 'all sit');
     await stubborn(() => run(D[0], () => tryIt(Net.friends(1))));
-    await Promise.all(D.map(p => run(p, () => void (T.delay = 45)))); // a state tells about the last six moves, so nobody may be six moves behind
+    await Promise.all(D.map(p => run(p, () => void (T.delay = 45))));
     await play(...D);
     const from = w.seen.length,
       began = Date.now();
     ok((await run(D[0], START)).ok, 'started');
+    await until(D[1], () => T.S?.seq > 10, 0, 'ten moves');
+    for (let i = 0; i < 30 && !(await run(D[1], () => T.missed.some(q => q > 10))); i++) {
+      // this device stands still for a moment and the others play on, until it was left behind once
+      await run(D[1], () => {
+        for (const end = performance.now() + 400; performance.now() < end;);
+      });
+      await sleep(100);
+    }
     await Promise.all(D.map((p, i) => until(p, () => T.S?.phase === 'over', 0, 'game over on device ' + i, 60000)));
     const took = Date.now() - began,
       s = await everywhere(w, code, 'at the end', ...D);
@@ -200,14 +208,18 @@ describe('playing together', { concurrency: 3, timeout: 90_000 * PATIENCE }, () 
       .filter(q => (q.bot ? q.dev !== 0 || q.role !== 'drive' : ids[q.dev] !== q.who || q.role !== 'play'));
     same(wrong, [], 'by the right one, and computer friends only by the host');
     same(Object.keys(by).length, s.seq, 'all moves');
-    const logs = await Promise.all(D.map(p => run(p, () => T.log)));
+    const logs = await Promise.all(D.map(p => run(p, () => T.log))),
+      missed = await Promise.all(D.map(p => run(p, () => T.missed)));
+    ok(
+      missed[1].some(q => q > 10),
+      'the slow device was left behind once'
+    );
     logs.forEach((l, i) => {
-      if (!flaky)
-        same(
-          Array.from({ length: s.seq }, (_, q) => q + 1).filter(q => !(q in l)),
-          [],
-          `device ${i} saw every event`
-        );
+      same(
+        Array.from({ length: s.seq }, (_, q) => q + 1).filter(q => !(q in l)),
+        missed[i],
+        `device ${i} saw every event, except when it was left behind`
+      );
       same(
         Object.keys(l).filter(q => logs[0][q] && l[q] !== logs[0][q]),
         [],

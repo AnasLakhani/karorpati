@@ -12,7 +12,7 @@ Object.assign(Net.times, {
   stuck: 60000,
   again: 40
 });
-const T = { S: null, pushes: [], snaps: 0, log: {}, errs: [], views: 0, room: null, auto: false, delay: 14, closed: 0, troubles: [] };
+const T = { S: null, pushes: [], missed: [], log: {}, errs: [], views: 0, room: null, auto: false, delay: 14, closed: 0, troubles: [] };
 let rev = 0,
   token = 0;
 addEventListener('error', e => T.errs.push(String(e.message)));
@@ -48,6 +48,8 @@ async function present() {
   present();
 }
 const enter = s => {
+  // a state tells about the last five moves: who was further behind goes on from here and never sees the ones before
+  for (let q = (T.S?.seq ?? 0) + 1; q <= s.seq - 5; q++) T.missed.push(q);
   T.S = s;
   keep(s);
   present();
@@ -69,10 +71,8 @@ Net.on(v => {
       T.S = v.state;
       keep(v.state);
       present();
-    } else if (v.state.seq !== T.S.seq || v.rev !== rev) {
-      T.snaps++;
-      enter(v.state);
-    } else T.errs.push('a state that the game would not notice');
+    } else if (v.state.seq !== T.S.seq || v.rev !== rev) enter(v.state);
+    else T.errs.push('a state that the game would not notice');
   }
   rev = v.rev;
 });
