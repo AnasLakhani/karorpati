@@ -15,6 +15,16 @@ fail() {
   echo "::error::$1"
   exit 1
 }
+# The connection to a phone as slow as this one breaks now and then. Then nothing has happened yet, and it can be tried again.
+to_phone() {
+  local try
+  for try in 1 2 3 4 5; do
+    timeout 300 adb "$@" && return
+    echo "adb $1 $2 did not work, try $try" >&2
+    sleep 5
+  done
+  return 1
+}
 
 # this user may use the processor's help for simulated machines
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
@@ -69,18 +79,21 @@ until_ready
 grep -iE 'gpu|render|vulkan' emulator.log | head -n 8 || true
 
 # Android closes an app that needs more than five seconds for a touch, which can happen here. So the phone gets more patience.
-if [ -z "$(adb shell getprop ro.hw_timeout_multiplier | tr -d '\r')" ]; then
-  adb root
-  for i in $(seq 1 30); do [ "$(adb shell id -u 2> /dev/null | tr -d '\r')" = 0 ] && break || sleep 2; done
-  adb shell 'setprop ro.hw_timeout_multiplier 10; stop; setprop sys.boot_completed 0; start'
+if [ -z "$(to_phone shell getprop ro.hw_timeout_multiplier | tr -d '\r')" ]; then
+  for i in $(seq 1 30); do
+    [ "$(timeout 20 adb shell id -u 2> /dev/null | tr -d '\r')" = 0 ] && break
+    timeout 20 adb root || true
+    sleep 3
+  done
+  to_phone shell 'setprop ro.hw_timeout_multiplier 10; stop; setprop sys.boot_completed 0; start'
   until_ready
 fi
 
 # unlocked, always awake, without internet, and without messages of the system in front of the game
-adb shell 'input keyevent 82; svc power stayon true; settings put system screen_off_timeout 3600000
+to_phone shell 'input keyevent 82; svc power stayon true; settings put system screen_off_timeout 3600000
   settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed
   cmd connectivity airplane-mode enable; svc wifi disable; svc data disable' || true
-adb install -r "$apks/debug/app-debug.apk"
+to_phone install -r "$apks/debug/app-debug.apk"
 adb logcat -c || true
 ! adb shell ping -c 1 -W 3 8.8.8.8 > /dev/null 2>&1 || echo 'The internet is still there.'
 
@@ -90,14 +103,25 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
 const app = 'com.karorpati.toytown',
-  run = (...a) => execFileSync('adb', a, { timeout: 90000, maxBuffer: 1e9, stdio: ['ignore', 'pipe', 'pipe'] }),
   adb = (...a) => String(run(...a)).trim(),
   wait = seconds => new Promise(r => setTimeout(r, seconds * 1000)),
   late = (seconds, text) => wait(seconds).then(() => Promise.reject(new Error(text))),
   photo = name => writeFileSync(name, run('exec-out', 'screencap', '-p'));
 
+function run(...a) {
+  for (let tries = 1; ; tries++)
+    try {
+      return execFileSync('adb', a, { timeout: 90000, maxBuffer: 1e9, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) {
+      const why = String(e.stderr ?? '').trim();
+      if (tries === 5 || !/closed|offline|refused|unable to connect|no devices|protocol fault|device .* not found/i.test(why)) throw e;
+      console.log(`adb ${a.slice(0, 3).join(' ')} did not work, try ${tries}: ${why}`); // nothing has happened yet, so try again
+      execFileSync('sleep', ['3']);
+    }
+}
+
 // A debug build lets us look into its web view, just as Chrome's developer tools do.
-async function look(old) {
+async function connect(old) {
   let url;
   for (let i = 0; i < 60 && !url; i++) {
     await wait(2);
@@ -111,7 +135,6 @@ async function look(old) {
   const socket = new WebSocket(url),
     answers = new Map(),
     errors = [];
-  await Promise.race([new Promise(r => (socket.onopen = r)), late(60, 'The web view does not answer.')]);
   socket.onmessage = e => {
     const { id, method, params, result } = JSON.parse(e.data);
     answers.get(id)?.(result);
@@ -126,7 +149,13 @@ async function look(old) {
       }),
       late(seconds, 'The game does not answer.')
     ]);
-  await ask('Runtime.enable'); // tells us about errors, also about earlier ones
+  try {
+    await Promise.race([new Promise(r => (socket.onopen = r)), late(30, 'The web view does not open.')]);
+    await ask('Runtime.enable', {}, 45); // tells us about errors, also about earlier ones
+  } catch (e) {
+    socket.close();
+    throw e;
+  }
   const page = {
     url,
     errors,
@@ -144,6 +173,15 @@ async function look(old) {
     }
   };
   return page;
+}
+async function look(old) {
+  for (let tries = 1; ; tries++)
+    try {
+      return await connect(old);
+    } catch (e) {
+      if (tries === 6) throw e;
+      console.log(`${e.message} Trying again.`); // for example when the web view was just opening the page
+    }
 }
 
 const title = `document.body?.dataset.s === 'title' && !document.getElementById('load')`,
@@ -250,28 +288,28 @@ expect() {
   local what=$1 seconds=$2 like=$3 name=$4 share=0 began=$SECONDS
   while [ "$share" -lt 70 ] && [ $((SECONDS - began)) -lt "$seconds" ]; do
     sleep 3
-    adb exec-out screencap -p > "$name"
+    adb exec-out screencap -p > "$name" || continue
     share=$(node tools/photo.js "$name" --like "$like" 2> /dev/null || echo 0)
   done
   echo "The version for the store, $what: $share % as expected after $((SECONDS - began)) seconds."
   if [ "$share" -lt 70 ]; then
     show "The version for the store, $what" "$name"
-    adb logcat -d | grep -iE 'capacitor|chromium|AndroidRuntime|karorpati|ANR' | tail -n 60
+    adb logcat -d | grep -iE 'capacitor|chromium|AndroidRuntime|karorpati|ANR' | tail -n 60 || true
     fail "The version for the store does not work: $what."
   fi
 }
-adb uninstall "$app"
+to_phone uninstall "$app"
 rm -f test.keystore
 keytool -genkeypair -keystore test.keystore -storepass 'only for this test' -alias test -keyalg RSA -validity 99 -dname CN=Test
 "$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks test.keystore --ks-pass 'pass:only for this test' \
   --out store.apk "$apks/release/app-release-unsigned.apk"
-adb install store.apk
+to_phone install -r store.apk
 adb logcat -c || true
-adb shell am start -n "$app/.MainActivity"
+to_phone shell am start -n "$app/.MainActivity"
 expect 'the title' 480 photo-android.png photo-android-store-1.png
-adb emu event mouse $(cat play.txt) 0 1
+to_phone emu event mouse $(cat play.txt) 0 1
 sleep 0.08
-adb emu event mouse $(cat play.txt) 0 0
+to_phone emu event mouse $(cat play.txt) 0 0
 expect 'after a tap on "Play"' 90 photo-android-play.png photo-android-store-2.png
-adb shell input keyevent KEYCODE_BACK
+to_phone shell input keyevent KEYCODE_BACK
 expect 'after the back key' 90 photo-android.png photo-android-store-3.png
