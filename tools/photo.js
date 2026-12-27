@@ -10,6 +10,7 @@ import { crc32, deflateSync, inflateSync } from 'node:zlib';
 function open(name) {
   const file = readFileSync(name),
     packed = [];
+  if (file.toString('latin1', 1, 4) !== 'PNG') throw new Error(`${name} holds no photo.`); // for example because the phone had just crashed
   let head;
   for (let at = 8, size; at < file.length; at += size + 12) {
     size = file.readUInt32BE(at);

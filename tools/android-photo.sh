@@ -26,32 +26,55 @@ sudo udevadm settle
 (yes || true) | sdkmanager --licenses > /dev/null
 sdkmanager --install emulator > /dev/null
 image="system-images;android-${1:-36};google_apis;x86_64"
-echo "Android: $image"
+echo "Android: $image, $(emulator -version 2> /dev/null | head -n 1)"
 sdkmanager --install "$image" > /dev/null
 for device in pixel_7 pixel; do
   echo no | avdmanager create avd --force --name phone --package "$image" --device "$device" && break
 done
-printf 'hw.cpu.ncore=4\nhw.ramSize=4096\ndisk.dataPartition.size=3G\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+# older versions of avdmanager write "android-0" for versions like 37.2, and then the simulated phone lacks what Android 17 needs
+sed -i "s/^target=.*/target=android-${1:-36}/" "$ANDROID_AVD_HOME/phone.ini"
+# without a graphics chip every dot costs time, so the screen has the size of a real one, but only a quarter of its dots
+set_up() {
+  sed -i "/^$1=/d" "$ANDROID_AVD_HOME/phone.avd/config.ini"
+  echo "$1=$2" >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+}
+set_up hw.lcd.width 540
+set_up hw.lcd.height 1200
+set_up hw.lcd.density 210
+set_up hw.cpu.ncore 4
+set_up hw.ramSize 4096
+set_up disk.dataPartition.size 3G
 
 emulator -avd phone -no-window -gpu software -no-snapshot -noaudio -no-boot-anim > emulator.log 2>&1 &
 phone=$!
 trap 'kill "$phone" 2> /dev/null || true' EXIT
-for i in $(seq 1 200); do
-  [ "$(timeout 20 adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break
-  if [ "$i" = 200 ] || ! kill -0 "$phone" 2> /dev/null; then
-    tail -n 40 emulator.log
-    fail 'The simulated phone did not start.'
-  fi
-  sleep 3
-done
-# at first the phone is very busy with itself
-for i in $(seq 1 40); do
-  timeout 20 adb shell dumpsys window 2> /dev/null | grep -q 'mCurrentFocus.*auncher' && break
-  sleep 3
-done
-sleep 10
-echo "The phone was ready after $SECONDS seconds."
+until_ready() {
+  for i in $(seq 1 200); do
+    [ "$(timeout 20 adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break
+    if [ "$i" = 200 ] || ! kill -0 "$phone" 2> /dev/null; then
+      tail -n 40 emulator.log
+      fail 'The simulated phone did not start.'
+    fi
+    sleep 3
+  done
+  # at first the phone is very busy with itself
+  for i in $(seq 1 40); do
+    timeout 20 adb shell dumpsys window 2> /dev/null | grep -q 'mCurrentFocus.*auncher' && break
+    sleep 3
+  done
+  sleep 10
+  echo "The phone was ready after $SECONDS seconds."
+}
+until_ready
 grep -iE 'gpu|render|vulkan' emulator.log | head -n 8 || true
+
+# Android closes an app that needs more than five seconds for a touch, which can happen here. So the phone gets more patience.
+if [ -z "$(adb shell getprop ro.hw_timeout_multiplier | tr -d '\r')" ]; then
+  adb root
+  for i in $(seq 1 30); do [ "$(adb shell id -u 2> /dev/null | tr -d '\r')" = 0 ] && break || sleep 2; done
+  adb shell 'setprop ro.hw_timeout_multiplier 10; stop; setprop sys.boot_completed 0; start'
+  until_ready
+fi
 
 # unlocked, always awake, without internet, and without messages of the system in front of the game
 adb shell 'input keyevent 82; svc power stayon true; settings put system screen_off_timeout 3600000
@@ -175,7 +198,7 @@ JS
 
 show() {
   echo "::group::$1: a small copy of the photo, for the address bar of a browser"
-  node tools/photo.js "$2" --show
+  node tools/photo.js "$2" --show || true
   echo '::endgroup::'
 }
 show 'The app to try out' photo-android.png

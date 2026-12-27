@@ -10,6 +10,7 @@ A calm 3D board game for children. Everybody starts with nothing but a cardboard
 - questions, answers and cards can be read aloud, and no clock is ticking
 - no accounts, no ads, no purchases, no tracking ([privacy policy](game/privacy.html))
 - a website and apps for Android, iPhone and iPad from the same code
+- runs in Chrome and Edge from version 105, Firefox from 121 and Safari from 15.4, and draws lighter pictures on slow devices
 
 ## Run it on your computer
 
