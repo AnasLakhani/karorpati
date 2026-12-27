@@ -15,5 +15,7 @@ keystore.properties
 
 # results of the automatic builds
 /build/
+/play.txt
+/store.apk
 photo-*
 emulator.log

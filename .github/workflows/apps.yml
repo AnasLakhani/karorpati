@@ -38,7 +38,7 @@ jobs:
       - run: npm ci
       - run: npx cap sync android
       - name: Build the test app and the file for the store
-        run: ./gradlew --no-daemon :app:assembleDebug :app:bundleRelease
+        run: ./gradlew --no-daemon :app:assembleDebug :app:bundleRelease :app:assembleRelease
         working-directory: android
       - uses: actions/upload-artifact@v7
         with:

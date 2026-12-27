@@ -1,8 +1,10 @@
 #!/bin/bash
 # Starts the finished app on a simulated Android phone without internet and uses it for a moment: the title has to appear, "Play" has to
-# open the next screen, and the back key of the phone has to lead back. Keeps a photo. Made for GitHub's Linux machines; needs Node.
+# open the next screen, and the back key of the phone has to lead back. Then the same for the smaller version that the store gets.
+# Keeps photos. Made for GitHub's Linux machines; needs Node.
 set -euo pipefail
-apk=android/app/build/outputs/apk/debug/app-debug.apk
+app=com.karorpati.toytown
+apks=android/app/build/outputs/apk
 sdk=${ANDROID_HOME:?where is the Android SDK?}
 export PATH="$sdk/cmdline-tools/latest/bin:$sdk/platform-tools:$sdk/emulator:$PATH"
 export ANDROID_AVD_HOME="$HOME/.android/avd" # on GitHub avdmanager and emulator would otherwise look in different places
@@ -53,7 +55,7 @@ echo "The phone was ready after $SECONDS seconds."
 adb shell 'input keyevent 82; svc power stayon true; settings put system screen_off_timeout 3600000
   settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed
   cmd connectivity airplane-mode enable; svc wifi disable; svc data disable' || true
-adb install -r "$apk"
+adb install -r "$apks/debug/app-debug.apk"
 adb logcat -c || true
 
 bad=0
@@ -122,6 +124,12 @@ try {
   await page.until('The title', 480, `document.body?.dataset.s === 'title' && !document.getElementById('load')`);
   const missing = await page.js(`['App', 'TextToSpeech'].filter(p => !Capacitor.isPluginAvailable(p)).join(' and ')`);
   if (missing) throw new Error(`${missing} is missing in the app.`);
+  // where to tap in the version for the store, in dots of the screen
+  const spot = await page.js(`(() => {
+    const { x, y, width, height } = document.getElementById('play').getBoundingClientRect();
+    return [x + width / 2, y + height / 2].map(n => Math.round(n * devicePixelRatio)).join(' ');
+  })()`);
+  writeFileSync('play.txt', spot);
   await page.js(`document.getElementById('play').click()`);
   await page.until('The screen after "Play"', 90, `document.body.dataset.s === 'setup' && !!document.querySelector('#dock .back')`);
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
@@ -140,10 +148,36 @@ writeFileSync('photo-android.png', run('exec-out', 'screencap', '-p'));
 process.exit();
 JS
 
-echo '::group::A small copy of the photo, for the address bar of a browser'
-node tools/photo.js photo-android.png --show
-echo '::endgroup::'
+show() {
+  echo "::group::$1: a small copy of the photo, for the address bar of a browser"
+  node tools/photo.js "$2" --show
+  echo '::endgroup::'
+}
+show 'The app to try out' photo-android.png
+[ "$bad" = 0 ] || exit 1
 share=$(node tools/photo.js photo-android.png)
 echo "$share % of the screen have one colour."
 [ "$share" -lt 50 ] || fail 'The screen is almost empty.'
-exit $bad
+
+# The version for the store is shrunk, which can go wrong, and nobody can look into it. So a finger and photos have to do.
+adb uninstall "$app"
+"$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
+  --out store.apk "$apks/release/app-release-unsigned.apk"
+adb install store.apk
+adb shell am start -n "$app/.MainActivity"
+for i in $(seq 1 60); do
+  sleep 5
+  adb exec-out screencap -p > photo-android-store-1.png
+  share=$(node tools/photo.js photo-android-store-1.png 2> /dev/null || echo 100)
+  [ "$share" -ge 50 ] || break
+done
+sleep 5
+adb exec-out screencap -p > photo-android-store-1.png
+show 'The version for the store' photo-android-store-1.png
+adb shell pidof "$app" > /dev/null || fail 'The version for the store stopped.'
+[ "$share" -lt 50 ] || fail 'The title did not appear in the version for the store.'
+adb shell input tap $(cat play.txt)
+sleep 15
+adb exec-out screencap -p > photo-android-store-2.png
+show 'After a tap on "Play"' photo-android-store-2.png
+adb shell pidof "$app" > /dev/null || fail 'The version for the store stopped after "Play".'
