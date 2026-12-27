@@ -3,7 +3,17 @@ name: Apps
 on:
   push:
     branches: [main]
-    paths: ['game/**', 'android/**', 'ios/**', 'tools/*.sh', 'capacitor.config.json', 'package*.json', '.github/workflows/apps.yml']
+    paths:
+      [
+        'game/**',
+        'android/**',
+        'ios/**',
+        'tools/*.sh',
+        'tools/photo.js',
+        'capacitor.config.json',
+        'package*.json',
+        '.github/workflows/apps.yml'
+      ]
   workflow_dispatch:
 permissions:
   contents: read

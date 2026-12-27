@@ -52,11 +52,12 @@ echo "The phone was ready after $SECONDS seconds."
 # unlocked, always awake, without internet, and without messages of the system in front of the game
 adb shell 'input keyevent 82; svc power stayon true; settings put system screen_off_timeout 3600000
   settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed
-  cmd connectivity airplane-mode enable' || true
+  cmd connectivity airplane-mode enable; svc wifi disable; svc data disable' || true
 adb install -r "$apk"
 adb logcat -c || true
 
-node --input-type=module - << 'JS'
+bad=0
+node --input-type=module - << 'JS' || bad=1
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
@@ -138,3 +139,11 @@ try {
 writeFileSync('photo-android.png', run('exec-out', 'screencap', '-p'));
 process.exit();
 JS
+
+echo '::group::A small copy of the photo, for the address bar of a browser'
+node tools/photo.js photo-android.png --show
+echo '::endgroup::'
+share=$(node tools/photo.js photo-android.png)
+echo "$share % of the screen have one colour."
+[ "$share" -lt 50 ] || fail 'The screen is almost empty.'
+exit $bad
