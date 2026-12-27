@@ -513,6 +513,81 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
     await clean(good);
   });
 
+  test('buttons react to small fingers: long, slipping or several at once, and only once', async t => {
+    const w = await serve();
+    t.after(w.close);
+    const p = await open(t, w, {
+      init: () => {
+        window.__came = []; // every click: sent by the browser (true) or made by the game (false)
+        addEventListener('click', e => window.__came.push(e.isTrusted), true);
+      }
+    });
+    await p.evaluate(() => {
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        `<button id="try" style="position: fixed; left: 100px; top: 100px; width: 120px; height: 80px; z-index: 99">Try</button>`
+      );
+      document.getElementById('try').onclick = () => window.__hits++;
+      window.finger = (type, id, x, y, on = 'try') =>
+        document
+          .getElementById(on)
+          .dispatchEvent(
+            new PointerEvent('pointer' + type, { pointerType: 'touch', pointerId: id, clientX: x, clientY: y, bubbles: true })
+          );
+    });
+    const count = async (clicks, act) => {
+      await p.evaluate(() => (window.__hits = window.__came.length = 0));
+      await act();
+      await p.waitForFunction(n => window.__came.length >= n, clicks).catch(() => {});
+      await sleep(400); // and no more
+      return p.evaluate(() => [window.__hits, window.__came]);
+    };
+    // fingers for which the phone sends no click: [what, finger, x, y, where it is]
+    for (const [label, clicks, ...steps] of [
+      ['a long press', 1, ['down', 11, 150, 140], 900, ['up', 11, 150, 140]],
+      ['a finger that slips a little', 1, ['down', 12, 150, 170], ['move', 12, 150, 178], ['up', 12, 150, 188]],
+      ['a finger that slides away', 0, ['down', 13, 150, 170], ['up', 13, 150, 220]],
+      ['a finger that scrolls', 0, ['down', 14, 150, 140], ['cancel', 14, 150, 140]],
+      ['a thumb rests elsewhere', 1, ['down', 15, 20, 400, 'c'], ['down', 16, 150, 140], ['up', 16, 150, 140], ['up', 15, 20, 400, 'c']],
+      ['two fingers on it', 1, ['down', 17, 130, 140], ['down', 18, 190, 140], ['up', 17, 130, 140], 200, ['up', 18, 190, 140]],
+      ['two short taps', 2, ['down', 19, 150, 140], ['up', 19, 150, 140], 200, ['down', 20, 150, 140], ['up', 20, 150, 140]]
+    ]) {
+      const [hits, came] = await count(clicks, async () => {
+        for (const s of steps) await (typeof s === 'number' ? sleep(s) : p.evaluate(a => void finger(...a), s));
+      });
+      ok(hits === clicks && came.length === clicks, `${label}: ${clicks} clicks`, [hits, came]);
+    }
+    // the browser sends its click, on a busy phone later than the game makes its own, and not every browser says whose click it is
+    await p.evaluate(() => {
+      const wait = setTimeout,
+        { get } = Object.getOwnPropertyDescriptor(PointerEvent.prototype, 'pointerId');
+      window.setTimeout = (what, ms, ...more) => (window.__busy && ms === 100 ? queueMicrotask(what) : wait(what, ms, ...more));
+      Object.defineProperty(PointerEvent.prototype, 'pointerId', {
+        get() {
+          return window.__nameless && this.type === 'click' ? -1 : get.call(this);
+        }
+      });
+    });
+    for (const nameless of [false, true])
+      for (const busy of [false, true]) {
+        await p.evaluate(a => void ([window.__nameless, window.__busy] = a), [nameless, busy]);
+        const [hits, came] = await count(busy ? 2 : 1, () => p.touchscreen.tap(150, 140));
+        ok(hits === 1 && (!busy || `${came}` === 'false,true'), 'a tap: one click', { nameless, busy, hits, came });
+      }
+    await p.evaluate(() => document.getElementById('try').remove());
+
+    // and the real thing: little fingers stay on "Play"
+    const at = await p.evaluate(() => {
+      const r = document.getElementById('play').getBoundingClientRect();
+      return [r.x + r.width / 2, r.y + r.height / 2];
+    });
+    await p.evaluate(at => finger('down', 21, ...at, 'play'), at);
+    await sleep(900);
+    await p.evaluate(at => finger('up', 21, ...at, 'play'), at);
+    await p.waitForFunction(() => document.body.dataset.s === 'setup');
+    await clean(p);
+  });
+
   test('large letters, the pause button, and a phone that takes the 3D memory away', async t => {
     const w = await serve();
     t.after(w.close);

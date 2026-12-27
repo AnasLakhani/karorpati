@@ -1,7 +1,7 @@
 #!/bin/bash
 # Starts the finished app on a simulated Android phone without internet and uses it for a moment: the title has to appear, a finger on
-# "Play" has to open the next screen, and the back key of the phone has to lead back, again and again. Then the same for the smaller
-# version that the store gets. Keeps photos. Made for GitHub's Linux machines; needs Node.
+# "Play" has to open the next screen, however long it stays there, and the back key of the phone has to lead back, again and again.
+# Then the same for the smaller version that the store gets. Keeps photos. Made for GitHub's Linux machines; needs Node and Java.
 # "android-photo.sh 36" takes Android 16, "android-photo.sh 37.2" a late Android 17.
 set -euo pipefail
 app=com.karorpati.toytown
@@ -146,7 +146,8 @@ async function look(old) {
   return page;
 }
 
-const title = `document.body?.dataset.s === 'title' && !document.getElementById('load')`;
+const title = `document.body?.dataset.s === 'title' && !document.getElementById('load')`,
+  noticed = `felt.splice(0).map(([what, at], i, all) => what + (i ? ' ' + (at - all[i - 1][1]) + ' ms later' : '')).join(', ')`;
 let page;
 try {
   for (let tries = 1; ; tries++)
@@ -176,6 +177,8 @@ try {
   })()`);
   writeFileSync('play.txt', spot);
   console.log(`"Play" is at ${spot}.`);
+  await page.js(`window.felt = []; for (const what of ['pointerdown', 'pointerup', 'pointercancel', 'click'])
+    addEventListener(what, e => felt.push([e.isTrusted ? what : what + ' made by the game', Math.round(performance.now())]), true)`);
   const pictures = await page.js(`new Promise(done => {
     let n = 0;
     const stop = World.every(() => void n++);
@@ -183,18 +186,25 @@ try {
   })`);
   console.log(`In 10 seconds the game drew ${pictures} pictures of ${await page.js('(c => c.width + " × " + c.height)(World.R.domElement)')} dots.`);
   for (let round = 1; round <= 8; round++) {
-    // Like a finger. "input tap" would not lift it before the app has noticed it, which on a slow phone becomes a long press.
-    const finger = down => adb('emu', 'event', 'mouse', ...spot.split(' '), '0', down);
+    // Like a finger, which "input tap" is not: that one would not leave before the app has noticed it.
+    const finger = down => adb('emu', 'event', 'mouse', ...spot.split(' '), '0', down),
+      long = round % 3 === 0; // Android sends no click then
     finger('1');
-    await wait(0.08);
+    await wait(long ? 2 : 0.08);
     finger('0');
-    await page.until(`${round}. The screen after "Play"`, 90, `document.body.dataset.s === 'setup' && !!document.querySelector('#dock .back')`);
+    await page.until(
+      `${round}. The screen after ${long ? 'a long press' : 'a tap'} on "Play"`,
+      90,
+      `document.body.dataset.s === 'setup' && !!document.querySelector('#dock .back')`
+    );
+    console.log('   ' + (await page.js(noticed)));
     if (round === 8) {
       await wait(5);
       photo('photo-android-play.png');
     }
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
     await page.until(`${round}. The title after the back key`, 90, `document.body.dataset.s === 'title'`);
+    await page.js(noticed); // the back key uses a button of the game, too
   }
   if (page.errors.length) throw new Error('The game reported an error: ' + page.errors[0]);
   // When a phone is short of memory, it closes the web view. The app then has to start the game again, and must not close itself.
@@ -207,7 +217,8 @@ try {
 } catch (e) {
   process.exitCode = 1;
   console.log('::error::' + e.message.split('\n')[0]);
-  console.log('On the screen: ' + (await page?.js('document.body.innerText', 20).catch(() => 'no answer')));
+  for (const [what, js] of [['On the screen', 'document.body.innerText'], ['What the game noticed of the finger', noticed]])
+    console.log(`${what}: ${await page?.js(js, 20).catch(() => 'no answer')}`);
   for (const question of ['dumpsys window | grep -E "mCurrentFocus|mFocusedApp"', 'top -b -n 1 -m 12', 'logcat -d -b crash | tail -n 60'])
     try {
       console.log(adb('shell', question));
@@ -250,7 +261,9 @@ expect() {
   fi
 }
 adb uninstall "$app"
-"$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
+rm -f test.keystore
+keytool -genkeypair -keystore test.keystore -storepass 'only for this test' -alias test -keyalg RSA -validity 99 -dname CN=Test
+"$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks test.keystore --ks-pass 'pass:only for this test' \
   --out store.apk "$apks/release/app-release-unsigned.apk"
 adb install store.apk
 adb logcat -c || true

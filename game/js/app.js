@@ -1834,6 +1834,45 @@
     UI.padding();
   });
   ['click', 'pointerup', 'keydown'].forEach(e => addEventListener(e, () => Sound.unlock(), true));
+  // Little fingers stay on a button for long or slip a little, and thumbs rest on the screen meanwhile.
+  // Phones then send no click, so it is made here
+  const fingers = new Map(), // each finger on the screen, and the button below it
+    soon = new Map(), // fingers that have left their button just now
+    made = new Set(), // those whose click was made here
+    feel = (type, fn) => addEventListener(type, fn, true);
+  let last = 0; // the finger that left the screen last
+  feel('pointerdown', e => {
+    made.delete(e.pointerId);
+    if (e.pointerType !== 'mouse') fingers.set(e.pointerId, e.target.closest?.('button'));
+  });
+  feel('pointercancel', e => fingers.delete((last = e.pointerId))); // for example because it scrolls
+  feel('pointerup', e => {
+    const id = (last = e.pointerId),
+      b = fingers.get(id);
+    fingers.delete(id);
+    if (!b || [...fingers.values()].includes(b)) return; // another finger is still on this button
+    const r = b.getBoundingClientRect(),
+      x = Math.max(r.left + 2, Math.min(r.right - 2, e.clientX)),
+      y = Math.max(r.top + 2, Math.min(r.bottom - 2, e.clientY));
+    if (Math.hypot(x - e.clientX, y - e.clientY) > 14 || document.elementFromPoint(x, y)?.closest('button') !== b) return;
+    const timer = setTimeout(() => {
+      soon.delete(id);
+      made.add(id);
+      setTimeout(() => made.delete(id), 5000);
+      if (b.isConnected) b.click();
+    }, 100);
+    soon.set(id, timer);
+  });
+  feel('click', e => {
+    if (!e.isTrusted || !e.detail) return; // made here, or with a keyboard
+    const id = soon.has(e.pointerId) || made.has(e.pointerId) ? e.pointerId : last; // not every browser says whose click it is
+    clearTimeout(soon.get(id));
+    soon.delete(id);
+    if (!made.has(id)) return;
+    e.stopImmediatePropagation(); // a slow phone sends its click after all, but too late
+    e.preventDefault();
+  });
+  feel('contextmenu', e => e.pointerType === 'touch' && e.preventDefault());
   async function boot() {
     const bar = document.querySelector('#bar i'),
       show = k => {
