@@ -26,7 +26,7 @@ sudo udevadm settle
 (yes || true) | sdkmanager --licenses > /dev/null
 sdkmanager --install emulator > /dev/null
 image="system-images;android-${1:-36};google_apis;x86_64"
-echo "Android: $image, $(emulator -version 2> /dev/null | head -n 1)"
+echo "Android: $image, simulator $(sed -n 's/^Pkg.Revision=//p' "$sdk/emulator/source.properties")"
 sdkmanager --install "$image" > /dev/null
 for device in pixel_7 pixel; do
   echo no | avdmanager create avd --force --name phone --package "$image" --device "$device" && break
@@ -97,14 +97,14 @@ const app = 'com.karorpati.toytown',
   photo = name => writeFileSync(name, run('exec-out', 'screencap', '-p'));
 
 // A debug build lets us look into its web view, just as Chrome's developer tools do.
-async function look() {
+async function look(old) {
   let url;
   for (let i = 0; i < 60 && !url; i++) {
     await wait(2);
     try {
       adb('forward', 'tcp:9333', 'localabstract:webview_devtools_remote_' + adb('shell', 'pidof', app));
       const pages = await (await fetch('http://127.0.0.1:9333/json', { signal: AbortSignal.timeout(30000) })).json();
-      url = pages.find(p => p.url.startsWith('https://localhost'))?.webSocketDebuggerUrl;
+      url = pages.find(p => p.url.startsWith('https://localhost') && p.webSocketDebuggerUrl !== old)?.webSocketDebuggerUrl;
     } catch {} // not yet
   }
   if (!url) throw new Error('The app did not open its web view.');
@@ -128,21 +128,25 @@ async function look() {
     ]);
   await ask('Runtime.enable'); // tells us about errors, also about earlier ones
   const page = {
+    url,
     errors,
+    ask,
     js: async (expression, seconds) => {
-      const r = await ask('Runtime.evaluate', { expression, returnByValue: true }, seconds);
+      const r = await ask('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, seconds);
       if (r?.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
       return r?.result.value;
     },
     until: async (what, seconds, sign) => {
-      for (const end = Date.now() + seconds * 1000; !(await page.js(sign)); await wait(1))
-        if (Date.now() > end) throw new Error(`${what} did not appear within ${seconds} seconds.`);
-      console.log(what + ' appeared.');
+      const began = Date.now(),
+        after = () => Math.round((Date.now() - began) / 1000);
+      for (; !(await page.js(sign)); await wait(0.5)) if (after() > seconds) throw new Error(`${what} did not appear within ${seconds} seconds.`);
+      console.log(`${what} appeared after ${after()} seconds.`);
     }
   };
   return page;
 }
 
+const title = `document.body?.dataset.s === 'title' && !document.getElementById('load')`;
 let page;
 try {
   for (let tries = 1; ; tries++)
@@ -156,7 +160,13 @@ try {
     }
   page = await look();
   console.log(await page.js('navigator.userAgent + (navigator.onLine ? ", online" : ", offline")'));
-  await page.until('The title', 480, `document.body?.dataset.s === 'title' && !document.getElementById('load')`);
+  // which part of loading takes long here?
+  await page.js(`window.bar = []; setInterval(() => {
+    const width = parseInt(document.querySelector('#bar i')?.style.width);
+    if (width > (bar.at(-1)?.[0] ?? -1)) bar.push([width, Math.round(performance.now() / 1000)]);
+  }, 100)`);
+  await page.until('The title', 480, title);
+  console.log('Loading: ' + (await page.js(`bar.map(([width, seconds]) => width + ' % after ' + seconds + ' s').join(', ')`)));
   const missing = await page.js(`['App', 'TextToSpeech'].filter(p => !Capacitor.isPluginAvailable(p)).join(' and ')`);
   if (missing) throw new Error(`${missing} is missing in the app.`);
   // where "Play" is, in dots of the screen; phones with an old web view have a strip at the top that does not belong to the page
@@ -166,8 +176,18 @@ try {
   })()`);
   writeFileSync('play.txt', spot);
   console.log(`"Play" is at ${spot}.`);
+  const pictures = await page.js(`new Promise(done => {
+    let n = 0;
+    const stop = World.every(() => void n++);
+    setTimeout(() => done((stop(), n)), 10000);
+  })`);
+  console.log(`In 10 seconds the game drew ${pictures} pictures of ${await page.js('(c => c.width + " × " + c.height)(World.R.domElement)')} dots.`);
   for (let round = 1; round <= 8; round++) {
-    adb('shell', 'input', 'tap', ...spot.split(' '));
+    // Like a finger. "input tap" would not lift it before the app has noticed it, which on a slow phone becomes a long press.
+    const finger = down => adb('emu', 'event', 'mouse', ...spot.split(' '), '0', down);
+    finger('1');
+    await wait(0.08);
+    finger('0');
     await page.until(`${round}. The screen after "Play"`, 90, `document.body.dataset.s === 'setup' && !!document.querySelector('#dock .back')`);
     if (round === 8) {
       await wait(5);
@@ -177,6 +197,12 @@ try {
     await page.until(`${round}. The title after the back key`, 90, `document.body.dataset.s === 'title'`);
   }
   if (page.errors.length) throw new Error('The game reported an error: ' + page.errors[0]);
+  // When a phone is short of memory, it closes the web view. The app then has to start the game again, and must not close itself.
+  const number = adb('shell', 'pidof', app);
+  page.ask('Page.crash').catch(() => {});
+  page = await look(page.url);
+  await page.until('The title of a new web view', 480, title);
+  if (adb('shell', 'pidof', app) !== number) throw new Error('The app did not survive the end of its web view.');
   await wait(5);
 } catch (e) {
   process.exitCode = 1;
@@ -230,7 +256,9 @@ adb install store.apk
 adb logcat -c || true
 adb shell am start -n "$app/.MainActivity"
 expect 'the title' 480 photo-android.png photo-android-store-1.png
-adb shell input tap $(cat play.txt)
+adb emu event mouse $(cat play.txt) 0 1
+sleep 0.08
+adb emu event mouse $(cat play.txt) 0 0
 expect 'after a tap on "Play"' 90 photo-android-play.png photo-android-store-2.png
 adb shell input keyevent KEYCODE_BACK
 expect 'after the back key' 90 photo-android.png photo-android-store-3.png
