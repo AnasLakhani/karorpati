@@ -608,7 +608,7 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
     for (const way of [8, 16, 24]) await touch('touchMove', { x: x + 4, y: y + way });
     await touch('touchEnd');
     await p.waitForSelector('#k-rabbit');
-    await p.setViewportSize({ width: 390, height: 240 });
+    await p.setViewportSize({ width: 390, height: 160 }); // but there it does not fit
     await p.waitForFunction(() => {
       const s = document.querySelector('.sheet');
       return s.scrollHeight > s.clientHeight + 1 && getComputedStyle(s).touchAction === 'auto';
@@ -657,8 +657,8 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
       });
     await lose();
     ok((await passed()) < 0.01, 'the game waits while there is no picture');
-    await p.evaluate(() => window.__memory.restoreContext());
-    ok((await passed()) > 0.1, 'and goes on when it is back');
+    await p.evaluate(() => (window.__memory.restoreContext(), (window.__t = 0)));
+    await p.waitForFunction(() => window.__t > 0.1); // and goes on when it is back
     await lose();
     await p.waitForFunction(() => !window.__memory && document.body.dataset.s === 'title', null, { timeout: 60000 * PATIENCE }); // it does not come back: the page starts again
     await clean(p);
