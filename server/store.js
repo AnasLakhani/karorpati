@@ -60,9 +60,14 @@ export function redisStore({ url, token, prefix = 'karorpati:room:' }) {
   };
 }
 
-/** The database that is connected to the project, or null. Vercel fills in these variables by itself. */
+/** The database that is connected to the project, or null. Vercel fills in these variables by itself. Whoever connects the
+ * database may choose a prefix for their names. */
 export function storeFrom(env) {
-  const url = env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL;
-  const token = env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN;
-  return url && token ? redisStore({ url, token }) : null;
+  for (const name of Object.keys(env).sort((a, b) => a.length - b.length)) {
+    if (!/(KV_REST_API|UPSTASH_REDIS_REST)_URL$/.test(name)) continue;
+    const url = env[name],
+      token = env[name.replace(/URL$/, 'TOKEN')];
+    if (url && token) return redisStore({ url, token });
+  }
+  return null;
 }

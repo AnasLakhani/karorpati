@@ -311,6 +311,9 @@ describe('over the web', () => {
     assert.equal((await call(handle, '', { do: 'open', ...child(), kind: 'cat' })).status, 503);
     assert.equal(storeFrom({}), null);
     assert.ok(storeFrom({ KV_REST_API_URL: 'https://x', KV_REST_API_TOKEN: 'y' }));
+    assert.ok(storeFrom({ UPSTASH_REDIS_REST_URL: 'https://x', UPSTASH_REDIS_REST_TOKEN: 'y' }));
+    assert.ok(storeFrom({ TOWN_KV_REST_API_URL: 'https://x', TOWN_KV_REST_API_TOKEN: 'y' }), 'a prefix was chosen in Vercel');
+    assert.equal(storeFrom({ TOWN_KV_REST_API_URL: 'https://x', KV_REST_API_TOKEN: 'y' }), null, 'the key of another database');
   });
 
   test('nobody can try out all numbers', async () => {
