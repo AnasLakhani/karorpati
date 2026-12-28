@@ -1,0 +1,33 @@
+# Only for trying: does the test answer the message of Android about full screens?
+name: Try Android
+on:
+  push:
+    branches: [claude/android-message]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  try:
+    name: Android ${{ matrix.image }} explains full screens
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['36', '37.2']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: android
+          path: android/app/build/outputs
+          run-id: 52371311200
+          github-token: ${{ github.token }}
+      - name: Make room
+        run: sudo rm -rf /usr/local/lib/android/sdk/ndk /usr/share/dotnet /opt/hostedtoolcache/CodeQL && df -h /
+      - name: Play
+        run: bash tools/android-photo.sh ${{ matrix.image }}
+        timeout-minutes: 35
