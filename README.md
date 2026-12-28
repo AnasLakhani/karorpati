@@ -4,6 +4,8 @@
 
 A calm 3D board game for children. Everybody starts with nothing but a cardboard box, helps out in a toy town made of painted wood, answers the owl's questions, buys a stall, and moves from the box to a tent, a house, a mansion and at last a castle worth a million toy dollars.
 
+**Play it: https://karorpati.vercel.app**
+
 - 1 to 4 children on one device, with computer friends for the free seats, or on several devices with a four-digit room number
 - six small jobs: burger place, mango tree, magic tent, balloon cart, car wash, post office
 - a quiz show with three levels, from about 4 years up

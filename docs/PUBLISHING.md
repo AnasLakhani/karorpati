@@ -55,25 +55,25 @@ The finished file is `android/app/build/outputs/bundle/release/app-release.aab`.
 
 Create the app as a **game**, free of charge, in English (United States).
 
-| Field                                 | File in `store/google/en-US/`                                |
-| ------------------------------------- | ------------------------------------------------------------ |
-| App name                              | `title.txt`                                                  |
-| Short description                     | `short_description.txt`                                      |
-| Full description                      | `full_description.txt`                                       |
-| App icon                              | `images/icon.png`                                            |
-| Feature graphic                       | `images/featureGraphic.png`                                  |
-| Phone screenshots                     | `images/phoneScreenshots/`                                   |
-| 7-inch and 10-inch tablet screenshots | `images/sevenInchScreenshots/`, `images/tenInchScreenshots/` |
-| Release notes                         | `changelogs/1.txt`                                           |
-| Category                              | Game, Board                                                  |
-| Website, privacy policy               | https://HOME and https://HOME/privacy                        |
-| Email address                         | Yours. Everybody can see it.                                 |
+| Field                                 | File in `store/google/en-US/`                                         |
+| ------------------------------------- | --------------------------------------------------------------------- |
+| App name                              | `title.txt`                                                           |
+| Short description                     | `short_description.txt`                                               |
+| Full description                      | `full_description.txt`                                                |
+| App icon                              | `images/icon.png`                                                     |
+| Feature graphic                       | `images/featureGraphic.png`                                           |
+| Phone screenshots                     | `images/phoneScreenshots/`                                            |
+| 7-inch and 10-inch tablet screenshots | `images/sevenInchScreenshots/`, `images/tenInchScreenshots/`          |
+| Release notes                         | `changelogs/1.txt`                                                    |
+| Category                              | Game, Board                                                           |
+| Website, privacy policy               | https://karorpati.vercel.app and https://karorpati.vercel.app/privacy |
+| Email address                         | Yours. Everybody can see it.                                          |
 
 ### 4. Answer the forms under "App content"
 
 | Form                     | Answer                                                                                                                                                                                                                                                           |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Privacy policy           | https://HOME/privacy                                                                                                                                                                                                                                             |
+| Privacy policy           | https://karorpati.vercel.app/privacy                                                                                                                                                                                                                             |
 | Ads                      | No                                                                                                                                                                                                                                                               |
 | App access               | Everything can be used without a login. Add: "The area for grown-ups and online play open after solving a multiplication."                                                                                                                                       |
 | Content rating           | Category "Game". No violence, fear, sexuality, bad language or drugs. No gambling, not even simulated: the dice only decide how far an animal walks, and nobody bets anything. Players cannot talk to each other or exchange content. No location, no purchases. |

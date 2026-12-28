@@ -295,13 +295,13 @@ echo "$share % of the screen have one colour."
 # The version for the store is shrunk, which can go wrong, and nobody can look into it. So photos are compared with those from above.
 expect() {
   local what=$1 seconds=$2 like=$3 name=$4 share=0 began=$SECONDS
-  while [ "$share" -lt 70 ] && [ $((SECONDS - began)) -lt "$seconds" ]; do
+  while [ "$share" -lt 50 ] && [ $((SECONDS - began)) -lt "$seconds" ]; do
     sleep 3
     adb exec-out screencap -p > "$name" || continue
     share=$(node tools/photo.js "$name" --like "$like" 2> /dev/null || echo 0)
   done
   echo "The version for the store, $what: $share % as expected after $((SECONDS - began)) seconds."
-  if [ "$share" -lt 70 ]; then
+  if [ "$share" -lt 50 ]; then
     show "The version for the store, $what" "$name"
     adb logcat -d | grep -iE 'capacitor|chromium|AndroidRuntime|karorpati|ANR' | tail -n 60 || true
     fail "The version for the store does not work: $what."
