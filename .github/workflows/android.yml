@@ -1,0 +1,82 @@
+# Builds the Android app, starts it on simulated phones and keeps photos.
+name: Android app
+on:
+  push:
+    branches: [main]
+    paths:
+      - game/**
+      - android/**
+      - tools/android-photo.sh
+      - tools/photo.js
+      - capacitor.config.json
+      - package*.json
+      - .github/workflows/android.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npx cap sync android
+      - name: Build the test app and the file for the store
+        run: ./gradlew --no-daemon :app:assembleDebug :app:bundleRelease :app:assembleRelease
+        working-directory: android
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+      - name: Look for mistakes
+        run: ./gradlew --no-daemon :app:lintDebug
+        working-directory: android
+  android-start:
+    name: start on a simulated phone with Android ${{ matrix.android }}
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: 16, image: '36' }
+          - { android: 17, image: '37.2' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: android
+          path: android/app/build/outputs
+      - name: Make room
+        run: sudo rm -rf /usr/local/lib/android/sdk/ndk /usr/share/dotnet /opt/hostedtoolcache/CodeQL && df -h /
+      - name: Play
+        run: bash tools/android-photo.sh ${{ matrix.image }}
+        timeout-minutes: 35
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: photo-android-${{ matrix.android }}
+          path: |
+            photo-*
+            emulator.log

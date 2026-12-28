@@ -50,7 +50,7 @@ npm run android   # opens Android Studio
 npm run ios       # opens Xcode, on a Mac
 ```
 
-GitHub builds both apps after every change, starts them on simulated devices and keeps a photo: see **Actions → Apps**. There you also find `app-debug.apk`, which you can install on an Android phone for a try.
+GitHub builds the Android app after every change of the game, and the iPhone app when the project in `ios/` changes. It starts them on simulated devices and keeps photos: see **Actions → Android app** and **iPhone app**. In the first one you also find `app-debug.apk`, which you can install on an Android phone for a try.
 
 [docs/PUBLISHING.md](docs/PUBLISHING.md) explains step by step how the apps get into Google Play and the App Store. All texts and pictures for the stores are in [store/](store).
 
