@@ -448,6 +448,27 @@ body[data-s='mini'] #top {
   width: 100%;
   height: 100%;
 }
+/* an outline made of shadows: Chrome before version 123 paints a real one over the letters */
+.num,
+.zz {
+  text-shadow:
+    var(--o) 0 var(--ink),
+    calc(var(--o) * 0.924) calc(var(--o) * 0.383) var(--ink),
+    calc(var(--o) * 0.707) calc(var(--o) * 0.707) var(--ink),
+    calc(var(--o) * 0.383) calc(var(--o) * 0.924) var(--ink),
+    0 var(--o) var(--ink),
+    calc(var(--o) * -0.383) calc(var(--o) * 0.924) var(--ink),
+    calc(var(--o) * -0.707) calc(var(--o) * 0.707) var(--ink),
+    calc(var(--o) * -0.924) calc(var(--o) * 0.383) var(--ink),
+    calc(var(--o) * -1) 0 var(--ink),
+    calc(var(--o) * -0.924) calc(var(--o) * -0.383) var(--ink),
+    calc(var(--o) * -0.707) calc(var(--o) * -0.707) var(--ink),
+    calc(var(--o) * -0.383) calc(var(--o) * -0.924) var(--ink),
+    0 calc(var(--o) * -1) var(--ink),
+    calc(var(--o) * 0.383) calc(var(--o) * -0.924) var(--ink),
+    calc(var(--o) * 0.707) calc(var(--o) * -0.707) var(--ink),
+    calc(var(--o) * 0.924) calc(var(--o) * -0.383) var(--ink);
+}
 .num {
   position: fixed;
   left: 0;
@@ -458,8 +479,7 @@ body[data-s='mini'] #top {
   font-weight: 900;
   line-height: 1;
   color: #fff;
-  -webkit-text-stroke: 9px var(--ink);
-  paint-order: stroke fill;
+  --o: 4.5px;
   animation: num 0.72s ease-out both;
 }
 @keyframes num {
@@ -481,7 +501,7 @@ body[data-s='mini'] #top {
 }
 .num.txt {
   font-size: 28px;
-  -webkit-text-stroke-width: 7px;
+  --o: 3.5px;
   animation-duration: 1.7s;
   white-space: nowrap;
 }
@@ -495,8 +515,7 @@ body[data-s='mini'] #top {
   font-weight: 900;
   line-height: 1;
   color: #fff;
-  -webkit-text-stroke: 7px var(--ink);
-  paint-order: stroke fill;
+  --o: 3.5px;
 }
 .zz b {
   position: absolute;
