@@ -222,6 +222,15 @@ try {
     await wait(seconds);
     finger('0', slide);
   };
+  // Android explains full screens once on every phone. Usually it is told above that this phone knows them, but sometimes that comes too
+  // late, and then its message is in front of the game and takes the back key.
+  const gotIt = async () => {
+    for (let i = 0; i < 9 && adb('shell', 'dumpsys window | grep mCurrentFocus').includes('ImmersiveModeConfirmation'); i++) {
+      console.log('Android explains full screens. "Got it."');
+      adb('shell', 'input', 'keyevent', 'KEYCODE_TAB', 'KEYCODE_ENTER');
+      await wait(3);
+    }
+  };
   const setup = `document.body.dataset.s === 'setup' && !!document.querySelector('#dock .back') && !!document.getElementById('n2')`;
   const play = await spot('play');
   writeFileSync('play.txt', play.join(' '));
@@ -235,6 +244,7 @@ try {
   })`);
   console.log(`In 10 seconds the game drew ${pictures} pictures of ${await page.js('(c => c.width + " × " + c.height)(World.R.domElement)')} dots.`);
   for (let round = 1; round <= 8; round++) {
+    await gotIt();
     const long = round % 3 === 0; // Android sends no click then
     await press(play, long ? 2 : 0.08);
     await page.until(`${round}. The screen after ${long ? 'a long press' : 'a tap'} on "Play"`, 90, setup);
