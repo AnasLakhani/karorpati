@@ -9,7 +9,7 @@ import { Engine as E } from './rules.js';
 const ok = (c, label, more) => assert.ok(c, more === undefined ? label : `${label}: ${JSON.stringify(more).slice(0, 900)}`);
 let browser;
 
-/** Opens the game and waits until the title is there. `init` runs in the page before anything else. */
+/** Opens the game and waits until the title is there. `init` runs in the page before anything else, and may be several functions. */
 async function open(t, w, { size = [390, 844], context, init, path = '', wait = true, touch = true } = {}) {
   const own = !context;
   if (own) {
@@ -26,7 +26,7 @@ async function open(t, w, { size = [390, 844], context, init, path = '', wait = 
     window.__blocked = [];
     addEventListener('securitypolicyviolation', e => window.__blocked.push(e.violatedDirective + ' ' + e.blockedURI));
   });
-  if (init) await context.addInitScript(init);
+  for (const f of [init ?? []].flat()) await context.addInitScript(f);
   context.setDefaultTimeout(30000 * PATIENCE);
   const p = await context.newPage();
   p.errs = [];
@@ -44,6 +44,29 @@ const clean = async p => {
   assert.deepEqual(await p.evaluate(() => window.__blocked), [], 'nothing against the security policy');
 };
 const told = () => localStorage.setItem('karo2.told', '1'); // the opening story has been seen
+/** Takes away what browsers have learned since Safari 15.4, the oldest one for which the game is meant. */
+const old = () => {
+  const helpers = Object.getPrototypeOf(Object.getPrototypeOf([].values()));
+  for (const [thing, ...names] of [
+    [Array, 'fromAsync'],
+    [Array.prototype, 'toSorted', 'toReversed', 'toSpliced', 'with'],
+    [Object, 'groupBy'],
+    [Map, 'groupBy'],
+    [Promise, 'try', 'withResolvers'],
+    [Set.prototype, 'union', 'intersection', 'difference', 'symmetricDifference', 'isSubsetOf', 'isSupersetOf', 'isDisjointFrom'],
+    [helpers, 'map', 'filter', 'flatMap', 'forEach', 'some', 'every', 'find', 'reduce', 'take', 'drop', 'toArray', 'includes', 'join'],
+    [AbortSignal, 'any', 'timeout'],
+    [Response, 'json'],
+    [URL, 'canParse', 'parse'],
+    [CanvasRenderingContext2D.prototype, 'roundRect', 'reset'],
+    [Path2D.prototype, 'roundRect'],
+    [Element.prototype, 'checkVisibility'],
+    [Navigator.prototype, 'userActivation', 'wakeLock'],
+    [Screen.prototype, 'orientation'],
+    [window, 'Iterator', 'requestIdleCallback', 'scheduler']
+  ])
+    for (const name of names) delete thing[name];
+};
 
 /** From now on time runs as fast as possible, and in the small job games fingers tap everywhere. */
 const hurry = () => {
@@ -164,7 +187,7 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
   test('a whole game with two children and a computer friend', async t => {
     const w = await serve();
     t.after(w.close);
-    const p = await open(t, w, { init: told, size: [390, 700] });
+    const p = await open(t, w, { init: [told, old], size: [390, 700] });
     await p.evaluate(hurry);
     await p.click('#play');
     await p.click('#n2');
@@ -188,6 +211,14 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
     console.log(
       `  the end after ${((Date.now() - began) / 1000).toFixed(0)} s, ${await p.evaluate(() => window.__jobs?.length ?? 0)} jobs done: ${r.end}`
     );
+    await p.evaluate(() => {
+      for (const id in Minis.games) {
+        if (window.__jobs?.includes(id)) continue; // the others open, too
+        const g = Minis.open(id, { kind: 'tiger', lvl: 0, name: 'Tiger' });
+        World.frame(1 / 30, true);
+        g.close();
+      }
+    });
     await clean(p);
   });
 

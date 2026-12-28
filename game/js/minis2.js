@@ -1419,8 +1419,10 @@
             for (let i = 0; i < n; i++)
               for (let j = 0; j < n; j++) {
                 x.fillStyle = tone[Math.floor(rnd() * tone.length)];
+                const tile = [i * q + gap, j * q + gap, q - gap * 2, q - gap * 2];
                 x.beginPath();
-                x.roundRect(i * q + gap, j * q + gap, q - gap * 2, q - gap * 2, 7);
+                if (x.roundRect) x.roundRect(...tile, 7);
+                else x.rect(...tile); // Safari 15
                 x.fill();
               }
           },
