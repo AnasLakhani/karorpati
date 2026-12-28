@@ -1,6 +1,7 @@
 #!/bin/bash
 # Starts the finished app on a simulated iPhone, or with "ios-photo.sh iPad" on a simulated iPad, waits until the toy town is there and
-# keeps a photo. Needs a Mac with Xcode, Node, and the app in build/Build/Products/Debug-iphonesimulator.
+# keeps a photo. "ios-photo.sh iPhone 18" takes an iPhone with iOS 18, otherwise it is the newest iOS that is there.
+# Needs a Mac with Xcode, Node, and the app in build/Build/Products/Debug-iphonesimulator.
 set -euo pipefail
 name=com.karorpati.toytown
 app=build/Build/Products/Debug-iphonesimulator/App.app
@@ -22,19 +23,18 @@ busiest() {
   df -h / | tail -n 1
 }
 
-# The newest iOS comes last in the list. The smallest iPad is enough, because the large ones are too much for GitHub's machines.
+# The smallest iPad is enough, because the large ones are too much for GitHub's machines.
 case $kind in
   iPad) model='iPad mini' ;;
   *) model='iPhone [0-9]+ Pro' ;;
 esac
 list=$(within 180 xcrun simctl list devices available)
-device=$(grep -E "$model \(" <<< "$list" | tail -n 1) || {
+# lines like "iOS 26.5, iPhone 17 Pro (00000000-0000-0000-0000-000000000000)"; the newest iOS comes last
+devices=$(awk '/^-- /{ os = $2 " " $3 } / \([0-9A-F-]+\) /{ sub(/^ */, ""); print os ", " $0 }' <<< "$list" | grep -E "^iOS ${2:-[0-9]}.*, $model \(") || {
   echo "$list"
   echo "::error::There is no simulated $kind."
   exit 1
 }
-id=$(grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' <<< "$device")
-device=$(sed -E 's/^ *//; s/ \([0-9A-F-]{36}\).*//' <<< "$device")
 : > "$log"
 
 running=
@@ -50,8 +50,20 @@ fail() {
   exit 1
 }
 
-say "switching on $device"
-within 480 xcrun simctl bootstatus "$id" -b || fail 'It did not start within 8 minutes.'
+# Sometimes a simulated device hangs when it is switched on. Then the one with the iOS before gets a chance.
+for try in 1 2 3; do
+  line=$(tail -n "$try" <<< "$devices" | head -n 1)
+  device=${line%% (*}
+  id=$(grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' <<< "$line")
+  say "switching on $device"
+  within 330 xcrun simctl bootstatus "$id" -b && break
+  [ "$try" -lt 3 ] || fail 'It did not start, and two others did not either.'
+  say 'it hangs'
+  busiest
+  within 60 xcrun simctl shutdown "$id" || true
+  pkill -9 -f 'launchd_sim|CoreSimulatorService' || true
+  sleep 10
+done
 say 'it is switched on'
 # at first a new device is very busy with itself, on a slow Mac for longer than it is worth waiting
 for i in $(seq 1 9); do
