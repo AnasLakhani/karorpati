@@ -9,6 +9,10 @@ import { createRooms } from '../server/rooms.js';
 import { memoryStore } from '../server/store.js';
 
 export const playwright = createRequire(import.meta.url)('playwright');
+const ENGINE = process.env.ENGINE || 'chromium';
+/** The tests use Chrome's engine, unless ENGINE=webkit asks for the one of Safari and of every app on iPhone and iPad. */
+export const CHROME = ENGINE === 'chromium';
+export const launch = args => playwright[ENGINE].launch(CHROME ? { args } : {});
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The headers that Vercel sends with every file, so that the tests notice what the content security policy forbids. */
 export const HEADERS = Object.fromEntries(

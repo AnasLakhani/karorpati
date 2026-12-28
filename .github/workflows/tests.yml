@@ -20,13 +20,14 @@ jobs:
         env:
           REDIS: 1 # also with a real Redis database
   browser:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.part.name }} in ${{ matrix.engine }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
+        engine: [chromium, webkit] # webkit is the engine of Safari and of every app on iPhone and iPad
+        part:
           - name: online rooms
             tests: test/online.test.js
           - name: whole games
@@ -40,5 +41,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: node --test ${{ matrix.tests }}
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: node --test ${{ matrix.part.tests }}
+        env:
+          ENGINE: ${{ matrix.engine }}

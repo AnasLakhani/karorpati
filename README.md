@@ -78,6 +78,8 @@ npm test                # rules and room server, a few seconds
 npm run test:browser    # whole games in a real browser, about two minutes
 ```
 
+The browser tests also run in WebKit, the engine of Safari and of every app on iPhone and iPad: `npx playwright install webkit`, then `ENGINE=webkit npm run test:browser`. GitHub does both after every change.
+
 ## License
 
 [MIT](LICENSE). The parts made by others are listed in [game/credits.html](game/credits.html): three.js, Grandstander, Phosphor Icons and Capacitor.

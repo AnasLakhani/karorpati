@@ -2,7 +2,7 @@
 // Instead of the 3D town each page runs test/mini.js, which plays by itself and writes down what it saw.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PATIENCE, connection, playwright, serve, sleep } from './browser.js';
+import { PATIENCE, connection, launch, serve, sleep } from './browser.js';
 
 const HTML =
   '<!doctype html><title>net</title>' +
@@ -82,7 +82,7 @@ async function everywhere(w, code, label, ...P) {
 const START = () => tryIt(Net.start(first(Net.room())));
 
 before(async () => {
-  browser = await playwright.chromium.launch();
+  browser = await launch();
 });
 after(() => browser?.close());
 

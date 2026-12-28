@@ -3,7 +3,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { availableParallelism } from 'node:os';
-import { PATIENCE, connection, playwright, serve, sleep } from './browser.js';
+import { CHROME, PATIENCE, connection, launch, serve, sleep } from './browser.js';
 import { Engine as E } from './rules.js';
 
 const ok = (c, label, more) => assert.ok(c, more === undefined ? label : `${label}: ${JSON.stringify(more).slice(0, 900)}`);
@@ -156,9 +156,7 @@ const solve = async p => {
 };
 
 before(async () => {
-  browser = await playwright.chromium.launch({
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
-  });
+  browser = await launch(['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']);
 });
 after(() => browser?.close());
 
@@ -602,15 +600,17 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
     await p.waitForFunction(() => document.body.dataset.s === 'setup');
 
     // a panel that fits does not scroll, so that a finger may slide on its buttons
-    const [x, y] = await p.evaluate(() => {
-        const r = document.getElementById('n2').getBoundingClientRect();
-        return [r.x + r.width / 2, r.y + r.height / 2];
-      }),
-      hand = await p.context().newCDPSession(p),
-      touch = (type, ...touchPoints) => hand.send('Input.dispatchTouchEvent', { type, touchPoints });
-    await touch('touchStart', { x, y });
-    for (const way of [8, 16, 24]) await touch('touchMove', { x: x + 4, y: y + way });
-    await touch('touchEnd');
+    if (CHROME) {
+      const [x, y] = await p.evaluate(() => {
+          const r = document.getElementById('n2').getBoundingClientRect();
+          return [r.x + r.width / 2, r.y + r.height / 2];
+        }),
+        hand = await p.context().newCDPSession(p),
+        touch = (type, ...touchPoints) => hand.send('Input.dispatchTouchEvent', { type, touchPoints });
+      await touch('touchStart', { x, y });
+      for (const way of [8, 16, 24]) await touch('touchMove', { x: x + 4, y: y + way });
+      await touch('touchEnd');
+    } else await p.click('#n2'); // no other engine lets a test move a finger
     await p.waitForSelector('#k-rabbit');
     await p.setViewportSize({ width: 390, height: 160 }); // but there it does not fit
     await p.waitForFunction(() => {
@@ -694,11 +694,17 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
     const context = await browser.newContext({
       viewport: { width: 412, height: 915 },
       hasTouch: true,
-      permissions: ['local-network-access'] // only here the website is on the same computer
+      permissions: CHROME ? ['local-network-access'] : [] // only here the website is on the same computer
     });
     t.after(() => context.close());
     await context.addInitScript(phone);
-    await pack(context, website, website);
+    // Safari's engine lets a page that came by https ask nothing that comes by plain http, so there the website has an https address, too
+    const home = CHROME ? website : 'https://karorpati.test';
+    if (!CHROME)
+      await context.route(home + '/**', async route =>
+        route.fulfill({ response: await route.fetch({ url: route.request().url().replace(home, website) }) })
+      );
+    await pack(context, website, home);
     const A = await open(t, { url: 'https://localhost/' }, { context, init: allowed }),
       B = await open(t, w, { init: allowed });
     await meet(A, B);
@@ -710,7 +716,8 @@ describe('the game', { concurrency: availableParallelism() > 2 ? 2 : 1, timeout:
       ok(Date.now() < end, 'both play', [await seq(A), await seq(B)]);
       await Promise.all([A, B].map(p => p.evaluate(tap)));
     }
-    ok(A.errs.length && A.errs.every(e => e.startsWith(`asks a stranger: ${website}/api/room`)), 'the app asks only the website', A.errs);
+    ok(A.errs.length && A.errs.every(e => e.startsWith(`asks a stranger: ${home}/api/room`)), 'the app asks only the website', A.errs);
+    await A.evaluate(() => Net.leave()); // so that the old page does not ask again before the new one is there
     A.errs.length = 0;
     // an app without the address of a website has no rooms
     await pack(context, website, '');
