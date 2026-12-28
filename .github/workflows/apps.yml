@@ -99,28 +99,33 @@ jobs:
         run: >-
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release
           -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Build for simulated devices
+        run: >-
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug
+          -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGN_IDENTITY=- build
+      - run: tar -czf simulator.tar.gz build/Build/Products/Debug-iphonesimulator/App.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: iphone-simulator
+          path: simulator.tar.gz
+          if-no-files-found: error
   iphone-start:
     name: start on a simulated ${{ matrix.device }}
     # In private repositories a Mac costs ten times as much as other machines, so there this runs only when somebody starts it by hand.
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
-    runs-on: xcode-27
-    timeout-minutes: 40
+    needs: iphone
+    runs-on: macos-26 # there are more of these than of the ones with Xcode 27
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         device: [iPhone, iPad]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/download-artifact@v8
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx cap sync ios
-      - name: Build for simulated devices
-        run: >-
-          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug
-          -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGN_IDENTITY=- build
+          name: iphone-simulator
+      - run: tar -xzf simulator.tar.gz
       - name: Start it
         run: bash tools/ios-photo.sh ${{ matrix.device }}
         timeout-minutes: 25
