@@ -176,6 +176,8 @@ describe('playing together', { concurrency: 3, timeout: 90_000 * PATIENCE }, () 
       await stubborn(() => seat(D[i], kinds[i], i % 3));
     }
     await until(D[0], k => T.room.seats.length === k, kids, 'all sit');
+    // here nobody plays for a friend who is silent, however slow this computer is; that has a test of its own
+    await Promise.all(D.map(p => run(p, () => void (Net.times.away = Net.times.empty = 1e6))));
     await stubborn(() => run(D[0], () => tryIt(Net.friends(1))));
     await Promise.all(D.map(p => run(p, () => void (T.delay = 45))));
     await play(...D);
@@ -811,6 +813,32 @@ describe('playing together', { concurrency: 3, timeout: 90_000 * PATIENCE }, () 
     B.line.refuse = null;
     await until(B, () => Net.room().trouble === '', 0, 'fine again');
     await quietPages(A, B);
+  });
+
+  test('a host with a slow line does not think for longer than the others that it is up to him', async t => {
+    const w = await setting(t, 2),
+      [A, B] = w.D,
+      { code } = await hostRoom(A),
+      leads = p => run(p, () => Net.role({ ...T.S, turn: 2, seq: 1e5 }) === 'drive'); // the third player is a computer friend
+    await join(B, code);
+    await seat(B, 'cat');
+    await until(A, () => T.room.seats.length === 2, 0, 'two sit');
+    await run(A, () => Net.friends(1));
+    await run(A, START);
+    await until(B, () => T.S, 0, 'started');
+    same([await leads(A), await leads(B)], [true, false], 'the host moves the computer friend');
+    // the server hears the host once more, but the answer takes long, and then the line is dead
+    const heard = new Promise(ok => {
+      A.line.hold = async r => {
+        if (r.method() !== 'POST') return;
+        A.line.cut = true;
+        await sleep(900);
+        ok();
+      };
+    });
+    await until(B, () => T.room.host, 0, 'the next one takes over');
+    same([await leads(A), await leads(B)], [false, true], 'and only that one moves the computer friend');
+    await heard;
   });
 
   test('phones that sleep, and friends who take over', async t => {

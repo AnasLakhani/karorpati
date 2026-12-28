@@ -161,17 +161,22 @@ const Net = (() => {
     line = mine.catch(() => {});
     return mine;
   };
-  const send = (what, code, data) => call('', { do: what, room: code, id: me, key, ...data });
+  let signed = -Infinity; // the last sign of life from this device that the server took note of
+  const send = async (what, code, data) => {
+    // The others count from when the server heard this device. An answer can take long, so this device has to count from when it asked:
+    // otherwise two devices think for a while that it is up to them to move the computer friends
+    const asked = now(),
+      answer = await call('', { do: what, room: code, id: me, key, ...data });
+    if (answer.ok !== false) signed = Math.max(signed, asked);
+    return answer;
+  };
   const tell = (what, data, still = () => true) => {
     // the answer is the room as it is afterwards
     const r = R;
     return inLine(async () => {
       if (R !== r || !still()) return null;
       const answer = await retry(() => send(what, r.code, data));
-      if (R === r) {
-        r.wrote = now();
-        take(answer);
-      }
+      if (R === r) take(answer);
       return answer;
     });
   };
@@ -189,7 +194,7 @@ const Net = (() => {
   // who starts the game and moves the computer friends: the host, or the next one while the host is away.
   // A device that was cut off for a while does not count itself either: by then somebody else has taken over
   const lead = (strict = true) => {
-    const L = seated().filter(s => (s.id === me && strict ? now() - R.wrote < times.away : !away(s)));
+    const L = seated().filter(s => (s.id === me && strict ? now() - signed < times.away : !away(s)));
     return (L.find(s => s.id === R.host) || L[0])?.id || '';
   };
   const waiting = () => {
@@ -267,7 +272,6 @@ const Net = (() => {
       sending: false,
       moved: t, // when the last move came
       news: t, // when anything new came
-      wrote: t, // when this device last gave a sign of life
       missed: 0, // questions without an answer
       rev: 0, // counts how often a state came that the game here did not make itself
       waits: -1,
@@ -366,10 +370,9 @@ const Net = (() => {
     const r = R;
     if (r.looking) return;
     r.looking = true;
-    const alive = r.seated && now() - r.wrote >= times.beat; // a sign of life brings the same answer
+    const alive = r.seated && now() - signed >= times.beat; // a sign of life brings the same answer
     try {
       const a = await (alive ? send('beat', r.code) : call(`?room=${r.code}&since=${encodeURIComponent(r.tag)}`));
-      if (alive) r.wrote = now();
       if (R === r) take(a);
     } catch (e) {
       if (R === r) await stumble(e);
@@ -429,7 +432,6 @@ const Net = (() => {
       try {
         const a = await inLine(() => (R === r && r.want === w ? send('move', r.code, { game: w.game, s: w.s }) : null));
         if (R !== r || !a) continue;
-        r.wrote = now();
         if (a.ok) {
           if (r.want === w) r.want = null;
           w.done(true);
@@ -475,7 +477,7 @@ const Net = (() => {
   async function host(o) {
     await leave();
     await seatFor('new');
-    const a = await retry(() => call('', { do: 'open', id: me, key, ...pick(o) }));
+    const a = await retry(() => send('open', undefined, pick(o)));
     seatIn = a.code;
     enter(a.code, a);
     remember();
