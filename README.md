@@ -38,6 +38,8 @@ You can also do it by hand:
 2. Open **Storage** in the project, create an **Upstash for Redis** database and connect it to the project.
 3. Deploy once more, so that the rooms find their database.
 
+**If online play stops one day:** Upstash puts a free database aside when nobody has used it for 14 days or longer. It sends warning mails before that, and one online game is enough to keep the database. The page `/api/room` of your website shows `{"on":true}` as long as the database answers. If it shows `false`, create a new database as in step 2 and deploy once more (**Deployments → … → Redeploy**). Nothing gets lost, because every room disappears by itself one day after its last move.
+
 Without a database everything works except playing on several devices. For your own copy, please also change the two addresses in `game/js/site.js` and the contact in `game/privacy.html`, `game/terms.html` and `game/support.html`.
 
 ## Build the apps

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { connect } from 'node:net';
 import { server } from '../server/dev.js';
 import { createHandler } from '../server/http.js';
-import { createRooms } from '../server/rooms.js';
+import { Refused, createRooms } from '../server/rooms.js';
 import { memoryStore, redisStore, storeFrom } from '../server/store.js';
 import { redisOverHttp } from './redis-over-http.js';
 
@@ -362,6 +362,34 @@ describe('over the web', () => {
     assert.equal(r.status, 503);
     assert.equal(text, '{"error":"busy"}');
     assert.match(said[0], /secret address/);
+  });
+
+  test('with a database that does not answer online play is off, until it answers again', async () => {
+    let now = 0,
+      reads = 0,
+      trouble = null;
+    const handle = createHandler({
+      clock: () => now,
+      log: () => {},
+      rooms: createRooms({
+        store: {
+          read: async () => {
+            reads++;
+            if (trouble) throw trouble;
+            return null;
+          }
+        }
+      })
+    });
+    const check = async () => (await call(handle, '')).json();
+    trouble = new Error('fetch failed');
+    assert.deepEqual(await check(), { on: false });
+    trouble = null;
+    for (let i = 0; i < 5; i++) assert.deepEqual(await check(), { on: true }, 'it is asked again at once');
+    assert.equal(reads, 2, 'a good answer is remembered');
+    now += 10_000;
+    trouble = new Refused('quota');
+    assert.deepEqual(await check(), { error: 'quota' }, 'but not for long');
   });
 });
 

@@ -1,5 +1,5 @@
 // http.js: the room server as one web address.
-//   GET  /api/room                        is there a room server here?
+//   GET  /api/room                        is there a room server here, and does its database answer?
 //   GET  /api/room?room=1234&since=<tag>  the room, or only its tag when nothing has changed
 //   POST /api/room  { do, room, id, key, ... }   do: open, sit, beat, friends, move, again, leave
 // In a browser only the website of the game itself and the two phone apps may ask, so that no other website can use the rooms
@@ -27,6 +27,7 @@ const HEADERS = {
 };
 const APPS = ['https://localhost', 'capacitor://localhost']; // where the game lives inside the Android and the iPhone app
 const LONGEST = 32_000; // characters in one request
+const NOBODY = '0000'; // no room ever gets this number
 
 /** Is another website asking? The browser itself says who asks, and no website can change that. Other programs say nothing. */
 function foreign(headers, url) {
@@ -58,10 +59,27 @@ export function createHandler({ rooms, wrong = 60, opens = 40, clock = Date.now,
     return fresh;
   }
 
+  let awake = -Infinity;
+  /** A database that is connected but does not answer is as good as none: then the game says at once that it can only be played on one
+   * device. A good answer is remembered for ten seconds, so that nobody can use up the free commands of the database with this. */
+  async function on() {
+    if (!rooms) return false;
+    if (clock() - awake < 10_000) return true;
+    try {
+      await rooms.look(NOBODY);
+      awake = clock();
+      return true;
+    } catch (e) {
+      if (e instanceof Refused) throw e;
+      log('room server:', e?.message ?? e);
+      return false;
+    }
+  }
+
   async function look(url, address) {
     const code = url.searchParams.get('room'),
       since = url.searchParams.get('since') ?? '';
-    if (code === null) return { on: !!rooms };
+    if (code === null) return { on: await on() };
     const c = counts(address),
       over = c.wrong >= wrong;
     if (over && !since) throw new Refused('slow');
