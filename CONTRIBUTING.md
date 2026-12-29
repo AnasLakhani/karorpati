@@ -3,7 +3,7 @@
 Thank you! Mistakes in questions, translations, ideas for new jobs and reports of how real children play it are all welcome.
 
 - **Found a mistake?** Open an issue. Tell us which device you use and what happened just before. Please never post names, pictures or other personal details of a child: everything here is public.
-- **Want to change something?** Run `npm start`, edit the files in `game/` and reload the page. There is no build step. Before you open a pull request, please run `npm test`, `npm run test:browser` and `npm run format`.
+- **Want to change something?** Run `npm start`, edit the files in `game/` and reload the page. There is no build step. Before you open a pull request, please run `npm test`, `npm run test:browser` and `npm run format`. [AGENTS.md](AGENTS.md) lists the traps, for people as well as for coding agents.
 
 A few things that make this game what it is:
 
